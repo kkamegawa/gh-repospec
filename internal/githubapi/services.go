@@ -461,7 +461,7 @@ func (c *Client) SetImmutableReleases(ctx context.Context, repo Repository, enab
 
 // ErrVulnerabilityAlertsAccepted reports that GitHub accepted an asynchronous
 // restore of Dependabot alerts.
-var ErrVulnerabilityAlertsAccepted = errors.New("Dependabot alerts are being restored asynchronously")
+var ErrVulnerabilityAlertsAccepted = errors.New("restoring Dependabot alerts asynchronously")
 
 // SetVulnerabilityAlerts enables or disables Dependabot alerts. Enabling alerts
 // also enables the repository dependency graph on GitHub.

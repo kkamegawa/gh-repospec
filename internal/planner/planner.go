@@ -1541,7 +1541,7 @@ func waitForDependabotAlerts(ctx context.Context, service Service, repository gi
 		case <-timer.C:
 		}
 	}
-	return errors.New("Dependabot alerts were not enabled before the polling limit")
+	return errors.New("timed out waiting for Dependabot alerts to be enabled")
 }
 
 // applyCodeQLDefaultSetup writes a declared CodeQL default setup state unless
