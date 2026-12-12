@@ -418,12 +418,20 @@ type FeatureSetting struct {
 }
 
 type AgentsConfig struct {
-	Variables        []VariableRef `json:"variables,omitempty" yaml:"variables,omitempty"`
-	Secrets          []SecretRef   `json:"secrets,omitempty" yaml:"secrets,omitempty"`
-	MCPConfigPath    string        `json:"mcpConfigPath,omitempty" yaml:"mcpConfigPath,omitempty"`
-	InstructionsPath string        `json:"instructionsPath,omitempty" yaml:"instructionsPath,omitempty"`
-	CustomAgentsPath string        `json:"customAgentsPath,omitempty" yaml:"customAgentsPath,omitempty"`
-	SkillsPath       string        `json:"skillsPath,omitempty" yaml:"skillsPath,omitempty"`
+	Variables        []VariableRef         `json:"variables,omitempty" yaml:"variables,omitempty"`
+	Secrets          []SecretRef           `json:"secrets,omitempty" yaml:"secrets,omitempty"`
+	MCPConfigPath    string                `json:"mcpConfigPath,omitempty" yaml:"mcpConfigPath,omitempty"`
+	InstructionsPath string                `json:"instructionsPath,omitempty" yaml:"instructionsPath,omitempty"`
+	CustomAgentsPath string                `json:"customAgentsPath,omitempty" yaml:"customAgentsPath,omitempty"`
+	SkillsPath       string                `json:"skillsPath,omitempty" yaml:"skillsPath,omitempty"`
+	AutomationTags   []AutomationTagConfig `json:"automationTags,omitempty" yaml:"automationTags,omitempty"`
+}
+
+type AutomationTagConfig struct {
+	ID            string   `json:"id,omitempty" yaml:"id,omitempty"`
+	Name          string   `json:"name" yaml:"name"`
+	Description   *string  `json:"description,omitempty" yaml:"description,omitempty"`
+	AutomationIDs []string `json:"automationIds,omitempty" yaml:"automationIds,omitempty"`
 }
 
 type CommandConfig struct {

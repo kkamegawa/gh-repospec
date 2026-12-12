@@ -34,9 +34,49 @@ func importAgents(ctx context.Context, reader Reader, repository githubapi.Repos
 	for _, secret := range secrets.Secrets {
 		diagnostics = append(diagnostics, secretDiagnostic("agents.secret."+secret.Name))
 	}
+	tags, tagErr := reader.ListAgentAutomationTags(ctx, repository)
+	if tagErr == nil && len(tags.Tags) > 0 {
+		automations, automationErr := reader.ListAgentAutomations(ctx, repository)
+		if automationErr != nil {
+			diagnostics = append(diagnostics, Diagnostic{Resource: "agents.automationTags", Message: "automation membership could not be read; tags omitted"})
+		} else {
+			membershipIncomplete := false
+			for _, automation := range automations.Automations {
+				if automation.TagIDs == nil || automation.UnavailableTagIDs == nil || automation.TagMembershipVersion == "" || len(automation.UnavailableTagIDs) > 0 {
+					membershipIncomplete = true
+				}
+			}
+			for _, tag := range tags.Tags {
+				description := tag.Description
+				entry := config.AutomationTagConfig{ID: tag.ID, Name: tag.Name, Description: &description}
+				for _, automation := range automations.Automations {
+					for _, id := range automation.TagIDs {
+						if id == tag.ID {
+							entry.AutomationIDs = append(entry.AutomationIDs, automation.ID)
+						}
+					}
+				}
+				if membershipIncomplete {
+					diagnostics = append(diagnostics, Diagnostic{Resource: "agents.automationTag." + tag.ID, Message: "automation membership data is incomplete"})
+				}
+				cfg.AutomationTags = append(cfg.AutomationTags, entry)
+			}
+		}
+	} else if tagErr != nil {
+		diagnostics = append(diagnostics, Diagnostic{Resource: "agents.automationTags", Message: "tag catalog could not be read; tags omitted"})
+	}
 
-	if len(cfg.Variables) == 0 {
+	if len(cfg.Variables) == 0 && len(cfg.AutomationTags) == 0 {
 		return nil, diagnostics, nil
 	}
 	return cfg, diagnostics, nil
+}
+
+func containsTagID(ids []string, id string) bool {
+	for _, candidate := range ids {
+		if candidate == id {
+			return true
+		}
+	}
+	return false
 }

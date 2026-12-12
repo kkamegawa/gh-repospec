@@ -1650,7 +1650,7 @@ func (e *Engine) applyAgentVariables(ctx context.Context, repository githubapi.R
 			return err
 		}
 	}
-	return nil
+	return reconcileTags(ctx, e.service, repository, desired.AutomationTags, nil)
 }
 
 // secretTarget selects which secret store applySecrets operates on. A named
@@ -2772,6 +2772,9 @@ func appendAgentChanges(ctx context.Context, service Service, plan *Plan, desire
 	if desired == nil {
 		return
 	}
+	if err := reconcileTags(ctx, service, repository, desired.AutomationTags, plan); err != nil {
+		plan.Changes = append(plan.Changes, Change{Stage: StageAutomation, Resource: "agents.automationTags", State: ChangeBlocked, Summary: err.Error()})
+	}
 	actual, err := service.ListAgentVariables(ctx, repository)
 	if err != nil {
 		if len(desired.Variables) > 0 {
@@ -2867,6 +2870,13 @@ func appendDeferredChanges(ctx context.Context, service Service, plan *Plan, cfg
 		appendBypassActorChanges(ctx, plan, ruleset, resolver, ChangeCreate, "after repository creation")
 	}
 	if cfg.Agents != nil {
+		for _, tag := range cfg.Agents.AutomationTags {
+			state := ChangeCreate
+			if tag.ID != "" || len(tag.AutomationIDs) > 0 {
+				state = ChangeBlocked
+			}
+			plan.Changes = append(plan.Changes, Change{Stage: StageAutomation, Resource: "agents.automationTags." + tag.Name, State: state, Summary: "only new tags without memberships can be created on a new repository"})
+		}
 		for _, variable := range cfg.Agents.Variables {
 			plan.Changes = append(plan.Changes, Change{Stage: StageAutomation, Resource: "agents.variable." + variable.Name, State: ChangeCreate, Summary: "create after repository creation"})
 		}

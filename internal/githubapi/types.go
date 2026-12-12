@@ -611,6 +611,46 @@ type AgentVariableList struct {
 	Variables  []AgentVariable `json:"variables"`
 }
 
+type AgentAutomationTag struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Version     string `json:"version"`
+}
+type AgentAutomationTagList struct {
+	TotalCount int                  `json:"total_count"`
+	Tags       []AgentAutomationTag `json:"tags"`
+}
+
+func (l *AgentAutomationTagList) pageItems() []AgentAutomationTag { return l.Tags }
+
+type AgentAutomationMembership struct {
+	AutomationID      string   `json:"automation_id"`
+	TagIDs            []string `json:"tag_ids"`
+	UnavailableTagIDs []string `json:"unavailable_tag_ids"`
+	Version           string   `json:"version"`
+}
+type AgentAutomation struct {
+	ID                   string   `json:"id"`
+	TagIDs               []string `json:"tag_ids"`
+	UnavailableTagIDs    []string `json:"unavailable_tag_ids"`
+	TagMembershipVersion string   `json:"tag_membership_version"`
+}
+
+type AgentAutomationsList struct {
+	TotalCount  int               `json:"total_count"`
+	Automations []AgentAutomation `json:"automations"`
+}
+
+func (l *AgentAutomationsList) pageItems() []AgentAutomation { return l.Automations }
+
+type AutomationConfiguration struct {
+	Enabled                    bool `json:"automations_enabled"`
+	CanManage                  bool `json:"can_manage_automations"`
+	AllowReadAccessTriggers    bool `json:"allow_read_access_triggers"`
+	RequireTriggerScopedWrites bool `json:"require_trigger_scoped_writes"`
+}
+
 func (l *AgentVariableList) pageItems() []AgentVariable { return l.Variables } //nolint:unused // see customRepositoryRoleList.pageItems
 
 // APIError is a typed, token-safe error response from GitHub.

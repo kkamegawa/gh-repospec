@@ -580,6 +580,24 @@ func validateAgents(agents *AgentsConfig) error {
 	if err := validateSecrets("agents.secrets", agents.Secrets); err != nil {
 		return err
 	}
+	identities := map[string]bool{}
+	members := map[string]bool{}
+	for _, tag := range agents.AutomationTags {
+		key := "name:" + tag.Name
+		if tag.ID != "" {
+			key = "id:" + tag.ID
+		}
+		if strings.TrimSpace(tag.Name) == "" || strings.TrimSpace(tag.ID) != tag.ID || identities[key] {
+			return errors.New("agents.automationTags requires nonblank names and unique IDs or unbound names")
+		}
+		identities[key] = true
+		for _, id := range tag.AutomationIDs {
+			if id == "" || strings.TrimSpace(id) != id || members[id] {
+				return errors.New("agents.automationTags requires nonblank automation IDs assigned to only one tag")
+			}
+			members[id] = true
+		}
+	}
 	for field, path := range map[string]string{
 		"agents.mcpConfigPath":    agents.MCPConfigPath,
 		"agents.instructionsPath": agents.InstructionsPath,

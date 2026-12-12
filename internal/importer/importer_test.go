@@ -69,6 +69,8 @@ type fakeReader struct {
 	getAIScanErr              error
 	agentVariables            githubapi.AgentVariableList
 	agentSecrets              githubapi.SecretList
+	agentAutomationTags       githubapi.AgentAutomationTagList
+	agentAutomations          githubapi.AgentAutomationsList
 }
 
 func (f *fakeReader) GetRepository(context.Context, githubapi.Repository) (githubapi.RepositoryInfo, error) {
@@ -195,6 +197,12 @@ func (f *fakeReader) ListAgentVariables(context.Context, githubapi.Repository) (
 }
 func (f *fakeReader) ListAgentSecrets(context.Context, githubapi.Repository) (githubapi.SecretList, error) {
 	return f.agentSecrets, nil
+}
+func (f *fakeReader) ListAgentAutomationTags(context.Context, githubapi.Repository) (githubapi.AgentAutomationTagList, error) {
+	return f.agentAutomationTags, nil
+}
+func (f *fakeReader) ListAgentAutomations(context.Context, githubapi.Repository) (githubapi.AgentAutomationsList, error) {
+	return f.agentAutomations, nil
 }
 
 var _ Reader = (*fakeReader)(nil)
@@ -879,6 +887,24 @@ func TestImportOmitsAgentsSectionWhenThereAreNoAgentVariables(t *testing.T) {
 	}
 	if result.Config.Agents != nil {
 		t.Fatalf("Agents = %#v, want nil when there are no agent variables", result.Config.Agents)
+	}
+}
+
+func TestImportAutomationTagsAndMemberships(t *testing.T) {
+	t.Parallel()
+	reader := newFakeReader()
+	reader.agentAutomationTags = githubapi.AgentAutomationTagList{Tags: []githubapi.AgentAutomationTag{{ID: "tag-1", Name: "Release", Description: "Release automations"}}}
+	reader.agentAutomations.Automations = []githubapi.AgentAutomation{{ID: "auto-1", TagIDs: []string{"tag-1"}, UnavailableTagIDs: []string{}, TagMembershipVersion: "v1"}}
+	result, err := Import(context.Background(), reader, testRepo())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Config.Agents == nil || len(result.Config.Agents.AutomationTags) != 1 {
+		t.Fatalf("Agents=%#v", result.Config.Agents)
+	}
+	tag := result.Config.Agents.AutomationTags[0]
+	if tag.ID != "tag-1" || tag.Name != "Release" || len(tag.AutomationIDs) != 1 || tag.AutomationIDs[0] != "auto-1" {
+		t.Fatalf("tag=%#v", tag)
 	}
 }
 

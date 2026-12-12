@@ -70,6 +70,8 @@ type Reader interface {
 	GetAIScan(context.Context, githubapi.Repository) (githubapi.AIScanSetting, error)
 	ListAgentVariables(context.Context, githubapi.Repository) (githubapi.AgentVariableList, error)
 	ListAgentSecrets(context.Context, githubapi.Repository) (githubapi.SecretList, error)
+	ListAgentAutomationTags(context.Context, githubapi.Repository) (githubapi.AgentAutomationTagList, error)
+	ListAgentAutomations(context.Context, githubapi.Repository) (githubapi.AgentAutomationsList, error)
 }
 
 var _ Reader = (*githubapi.Client)(nil)
