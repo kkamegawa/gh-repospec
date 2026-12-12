@@ -50,6 +50,12 @@ projects, wiki, and discussions, the merge commit title and message formats
 `squashMergeCommitMessage`), and `releaseImmutability`. Archiving is
 reversible: `archived: false` unarchives a repository.
 
+Both repository schema versions accept `repository.hashAlgorithm` (`sha1` or
+`sha256`). Creation sends `hash_algorithm` only when declared. An existing
+repository must report the declared value through the hash algorithm endpoint.
+A mismatch or unreadable value blocks writes because the format is immutable.
+Import reads the format and omits it with a diagnostic if unavailable.
+
 `homepage` is optional and distinguishes an absent key from an empty value:
 omitting it leaves the current value alone, while an explicit empty string
 clears it. `description` needs the same distinction for the same reason —
@@ -101,6 +107,23 @@ blocked without attempting the read, and a repository this run changes from
 public to `private` is planned as an update applied after the visibility
 change.
 
+Each entry in `actions.policies` identifies a repository Actions policy by
+unique name. It declares `enforcement` (`active` or `disabled`), optional
+`workflowPath` with include and exclude lists, and rules in GitHub's request
+format. Supported rule types are `require_lockfile`, `restrict_actions_actors`
+and `restrict_action_events`. Omitted workflow paths preserve existing targeting.
+Merge rules by type, retain undeclared rules and skip inherited policies.
+Block ambiguous or lossy updates. Import reports policies it cannot represent.
+
+`agents.automationTags` declares a tag name, optional description, optional
+stable tag ID (`id`) and optional `automationIds` for existing automations.
+Resolve by ID when given, otherwise by a unique visible name. Create missing
+unbound names with a retry-stable idempotency key. Check permissions and
+enablement before writes. Re-read tag and membership versions before updates.
+Block missing IDs, ambiguous matches and conflicting or hidden memberships.
+Never detach a membership or delete a tag. Import preserves stable IDs and
+reports incomplete membership data. It never exports automation prompts.
+
 `settings.copilotCodeReview` controls repository review effort, use of custom
 instructions and MCP servers, and comment severity filtering. Each field is
 managed independently. The planner compares the configured review effort and
@@ -113,6 +136,12 @@ Automatic review requests use the `copilot_code_review` branch ruleset.
 A non-rate-limit 403 or a 404 produces a diagnostic and omits the Copilot
 section. Other read failures fail the import. `import --into` updates only
 declared fields for which GitHub returned a readable value.
+
+The optional `settings.copilotCodeReview.crossRepoContextEnabled` boolean
+controls public repository search. A missing response field blocks a declared
+change and is omitted on import with a diagnostic. An explicit false disables
+search. Available review efforts come from GitHub, including `adaptive` when
+offered.
 
 `actions.oidcSubjectCustomization` sets the repository's Actions OIDC subject
 claim template. Its `useImmutableSubject` selects the immutable claim format,
@@ -133,6 +162,12 @@ live repository: enabling both in the same file is ordered so alerts are
 applied first, omitting `dependabotAlerts` falls back to the current state on
 GitHub, and an explicit `dependabotAlerts.enabled: false` alongside enabled
 security updates is reported as blocked.
+
+When enabling Dependabot alerts returns HTTP 202, apply checks the alert
+status with bounded, cancellable retries before enabling security updates.
+If enablement remains unconfirmed, skip the dependent write and report the
+unmet prerequisite according to the existing optional setting. HTTP 204
+requires no wait.
 
 `security.aiPullRequestScan` controls AI Scan for pull requests, GitHub's
 AI-powered security detection for the languages and frameworks CodeQL does not
