@@ -204,6 +204,7 @@
         "homepage": { "type": "string" },
         "archived": { "type": "boolean" },
         "visibility": { "enum": ["public", "private"] },
+        "hashAlgorithm": { "enum": ["sha1", "sha256"] },
         "allowVisibilityChange": { "type": "boolean" },
         "defaultBranch": { "type": "string", "minLength": 1 },
         "topics": { "$ref": "#/$defs/stringList" },

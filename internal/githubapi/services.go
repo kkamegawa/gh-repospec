@@ -89,6 +89,24 @@ func (c *Client) GetRepository(ctx context.Context, repo Repository) (Repository
 	return result, err
 }
 
+// HashAlgorithmReader exposes the immutable Git object format separately from repository metadata.
+type HashAlgorithmReader interface {
+	GetHashAlgorithm(context.Context, Repository) (string, error)
+}
+
+func (c *Client) GetHashAlgorithm(ctx context.Context, repo Repository) (string, error) {
+	var result struct {
+		Algorithm string `json:"hash_algorithm"`
+	}
+	if err := c.do(ctx, http.MethodGet, repoPath(repo)+"/hash-algorithm", nil, &result); err != nil {
+		return "", err
+	}
+	if result.Algorithm != "sha1" && result.Algorithm != "sha256" {
+		return "", errors.New("GitHub returned an unknown repository hash algorithm")
+	}
+	return result.Algorithm, nil
+}
+
 // CreateRepository creates a repository for the authenticated user or request.Owner organization.
 func (c *Client) CreateRepository(ctx context.Context, request CreateRepositoryRequest) (RepositoryInfo, error) {
 	var result RepositoryInfo

@@ -124,9 +124,10 @@ type BranchProtectionConfig struct {
 }
 
 type RepositoryConfig struct {
-	Owner  string `json:"owner" yaml:"owner"`
-	Name   string `json:"name" yaml:"name"`
-	Create bool   `json:"create" yaml:"create"`
+	Owner         string  `json:"owner" yaml:"owner"`
+	Name          string  `json:"name" yaml:"name"`
+	Create        bool    `json:"create" yaml:"create"`
+	HashAlgorithm *string `json:"hashAlgorithm,omitempty" yaml:"hashAlgorithm,omitempty"`
 	// Description and Homepage are both nil when unmanaged. An undeclared value
 	// must never be treated as "clear the field": import output that does not
 	// manage one of these must not report a change against the repository it

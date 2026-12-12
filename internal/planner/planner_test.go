@@ -1748,3 +1748,48 @@ func (*fakeService) CreateAgentVariable(context.Context, githubapi.Repository, g
 func (*fakeService) UpdateAgentVariable(context.Context, githubapi.Repository, githubapi.AgentVariable) error {
 	return nil
 }
+
+type hashService struct {
+	*fakeService
+	algorithm string
+}
+
+func (s hashService) GetHashAlgorithm(context.Context, githubapi.Repository) (string, error) {
+	if s.algorithm == "" {
+		return "", os.ErrPermission
+	}
+	return s.algorithm, nil
+}
+
+func TestHashAlgorithmCreationAndImmutablePlan(t *testing.T) {
+	t.Parallel()
+	r := githubapi.Repository{Owner: "octo", Name: "demo"}
+	cfg := &config.Config{SchemaVersion: 1, Repository: config.RepositoryConfig{Owner: r.Owner, Name: r.Name, Visibility: "public"}}
+	if createRequest(cfg.Repository, r).HashAlgorithm != nil {
+		t.Fatal("unexpected default algorithm")
+	}
+	want := "sha256"
+	cfg.Repository.HashAlgorithm = &want
+	if got := createRequest(cfg.Repository, r).HashAlgorithm; got == nil || *got != want {
+		t.Fatal("missing creation algorithm")
+	}
+	for _, actual := range []string{"sha1", "sha256", ""} {
+		engine, err := New(hashService{&fakeService{repository: githubapi.RepositoryInfo{Visibility: "public"}}, actual})
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err := engine.Build(t.Context(), cfg, Options{})
+		if err != nil || plan.HasBlocked() != (actual != want) {
+			t.Fatalf("actual %q: %v %v", actual, plan, err)
+		}
+		if actual != want {
+			if _, err := engine.Apply(t.Context(), cfg, Options{}); err == nil {
+				t.Fatal("expected blocked apply")
+			}
+		}
+	}
+	want = "md5"
+	if config.Validate(cfg) == nil {
+		t.Fatal("invalid format accepted")
+	}
+}

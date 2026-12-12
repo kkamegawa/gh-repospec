@@ -1178,3 +1178,29 @@ func hasDiagnostic(diagnostics []Diagnostic, resource string) bool {
 	}
 	return false
 }
+
+type hashReader struct {
+	*fakeReader
+	err error
+}
+
+func (r hashReader) GetHashAlgorithm(context.Context, githubapi.Repository) (string, error) {
+	return "sha256", r.err
+}
+
+func TestImportRepositoryHashAlgorithm(t *testing.T) {
+	t.Parallel()
+	for _, failure := range []error{nil, os.ErrPermission} {
+		result, err := Import(t.Context(), hashReader{newFakeReader(), failure}, testRepo())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := result.Config.Repository.HashAlgorithm
+		if failure == nil && (got == nil || *got != "sha256") {
+			t.Fatal("missing algorithm")
+		}
+		if failure != nil && (got != nil || !hasDiagnostic(result.Diagnostics, "repository.hashAlgorithm")) {
+			t.Fatal("expected omission and diagnostic")
+		}
+	}
+}

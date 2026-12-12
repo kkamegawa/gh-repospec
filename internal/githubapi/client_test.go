@@ -1241,3 +1241,21 @@ func (a *handlerAssertions) Errorf(format string, args ...any) {
 	defer a.mu.Unlock()
 	a.errors = append(a.errors, fmt.Sprintf(format, args...))
 }
+
+func TestHashAlgorithmEndpoint(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.URL.Path != "/repos/octo/demo/hash-algorithm" {
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+		}
+		_, _ = io.WriteString(w, `{"hash_algorithm":"sha256"}`)
+	}))
+	defer server.Close()
+	client, err := NewClient(server.Client(), server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := client.GetHashAlgorithm(t.Context(), Repository{Owner: "octo", Name: "demo"}); err != nil || got != "sha256" {
+		t.Fatalf("algorithm %q: %v", got, err)
+	}
+}

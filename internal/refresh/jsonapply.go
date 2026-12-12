@@ -64,6 +64,8 @@ func applyScalarsToConfig(cfg *config.Config, scalars []ScalarChange) error {
 			cfg.Repository.Description = strPtr(sc.Value.Str)
 		case "repository.homepage":
 			cfg.Repository.Homepage = strPtr(sc.Value.Str)
+		case "repository.hashAlgorithm":
+			cfg.Repository.HashAlgorithm = strPtr(sc.Value.Str)
 		case "repository.visibility":
 			cfg.Repository.Visibility = sc.Value.Str
 		case "repository.defaultBranch":

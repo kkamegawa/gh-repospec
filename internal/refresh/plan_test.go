@@ -272,6 +272,28 @@ func hasScalar(scalars []ScalarChange, path string, value ScalarValue) bool {
 	return false
 }
 
+func TestRefreshOnlyDeclaredReadableHashAlgorithm(t *testing.T) {
+	t.Parallel()
+	current := &config.Config{Repository: config.RepositoryConfig{HashAlgorithm: strPtr("sha1")}}
+	live := &config.Config{Repository: config.RepositoryConfig{HashAlgorithm: strPtr("sha256")}}
+	plan := computePlan(current, live)
+	src := "repository:\n  hashAlgorithm: sha1 # preserve\n"
+	got, err := ApplyYAML([]byte(src), plan)
+	if err != nil || string(got) != "repository:\n  hashAlgorithm: sha256 # preserve\n" {
+		t.Fatalf("yaml: %s %v", got, err)
+	}
+	updated, err := deepCopyConfig(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyScalarsToConfig(updated, plan.Scalars); err != nil || *updated.Repository.HashAlgorithm != "sha256" {
+		t.Fatal("json refresh failed")
+	}
+	if computePlan(current, &config.Config{}).Changed() || computePlan(&config.Config{}, live).Changed() {
+		t.Fatal("unexpected hash refresh")
+	}
+}
+
 func hasScalarPath(scalars []ScalarChange, path string) bool {
 	for _, s := range scalars {
 		if s.Path == path {

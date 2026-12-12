@@ -146,6 +146,17 @@ func Import(ctx context.Context, reader Reader, repository githubapi.Repository)
 			Settings:      repositorySettings,
 		},
 	}
+	if hashes, ok := reader.(githubapi.HashAlgorithmReader); ok {
+		algorithm, readErr := hashes.GetHashAlgorithm(ctx, repository)
+		if readErr != nil {
+			if ctx.Err() != nil {
+				return Result{}, ctx.Err()
+			}
+			result.Diagnostics = append(result.Diagnostics, Diagnostic{Resource: "repository.hashAlgorithm", Message: readErr.Error()})
+		} else {
+			result.Config.Repository.HashAlgorithm = &algorithm
+		}
+	}
 	result.Diagnostics = append(result.Diagnostics, rulesetDiagnostics...)
 	result.Diagnostics = append(result.Diagnostics, actionsDiagnostics...)
 	result.Diagnostics = append(result.Diagnostics, securityDiagnostics...)

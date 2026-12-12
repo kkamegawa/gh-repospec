@@ -84,19 +84,20 @@ type Owner struct {
 // CreateRepositoryRequest is used for either a user or organization repository.
 // Owner is empty when creating a repository for the authenticated user.
 type CreateRepositoryRequest struct {
-	Owner               string `json:"-"`
-	Name                string `json:"name"`
-	Description         string `json:"description,omitempty"`
-	Private             *bool  `json:"private,omitempty"`
-	Visibility          string `json:"visibility,omitempty"`
-	AutoInit            bool   `json:"auto_init"`
-	AllowSquashMerge    *bool  `json:"allow_squash_merge,omitempty"`
-	AllowMergeCommit    *bool  `json:"allow_merge_commit,omitempty"`
-	AllowRebaseMerge    *bool  `json:"allow_rebase_merge,omitempty"`
-	AllowAutoMerge      *bool  `json:"allow_auto_merge,omitempty"`
-	DeleteBranchOnMerge *bool  `json:"delete_branch_on_merge,omitempty"`
-	HasDownloads        *bool  `json:"has_downloads,omitempty"`
-	IsTemplate          *bool  `json:"is_template,omitempty"`
+	HashAlgorithm       *string `json:"hash_algorithm,omitempty"`
+	Owner               string  `json:"-"`
+	Name                string  `json:"name"`
+	Description         string  `json:"description,omitempty"`
+	Private             *bool   `json:"private,omitempty"`
+	Visibility          string  `json:"visibility,omitempty"`
+	AutoInit            bool    `json:"auto_init"`
+	AllowSquashMerge    *bool   `json:"allow_squash_merge,omitempty"`
+	AllowMergeCommit    *bool   `json:"allow_merge_commit,omitempty"`
+	AllowRebaseMerge    *bool   `json:"allow_rebase_merge,omitempty"`
+	AllowAutoMerge      *bool   `json:"allow_auto_merge,omitempty"`
+	DeleteBranchOnMerge *bool   `json:"delete_branch_on_merge,omitempty"`
+	HasDownloads        *bool   `json:"has_downloads,omitempty"`
+	IsTemplate          *bool   `json:"is_template,omitempty"`
 }
 
 // UpdateRepositoryRequest contains only fields that GitHub's update repository API supports.

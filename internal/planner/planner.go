@@ -259,12 +259,30 @@ func (e *Engine) build(ctx context.Context, cfg *config.Config, options Options)
 		}
 		resolver := newRulesetBypassResolver(ctx, e.service, repository, githubapi.RepositoryInfo{}, false, cfg.Rulesets)
 		plan.Changes = append(plan.Changes, Change{Stage: StageRepository, Resource: "repository", State: ChangeCreate, Summary: "create repository"})
+		if algorithm := cfg.Repository.HashAlgorithm; algorithm != nil {
+			plan.Changes = append(plan.Changes, Change{Stage: StageRepository, Resource: "repository.hashAlgorithm", State: ChangeCreate, Summary: *algorithm})
+		}
 		appendDeferredChanges(ctx, e.service, &plan, cfg, repository, resolver)
 		return finalize(plan), resolver, nil
 	}
 	plan.Exists = true
 	resolver := newRulesetBypassResolver(ctx, e.service, repository, info, true, cfg.Rulesets)
 	appendRepositoryChanges(&plan, cfg.Repository, info)
+	if algorithm := cfg.Repository.HashAlgorithm; algorithm != nil {
+		change := Change{Stage: StageRepository, Resource: "repository.hashAlgorithm", State: ChangeBlocked, Summary: "cannot verify repository hash algorithm"}
+		if reader, ok := e.service.(githubapi.HashAlgorithmReader); ok {
+			actual, readErr := reader.GetHashAlgorithm(ctx, repository)
+			switch {
+			case readErr != nil:
+				change.Summary = fmt.Sprintf("cannot verify repository hash algorithm: %v", readErr)
+			case actual != *algorithm:
+				change.Summary = fmt.Sprintf("repository uses %s, cannot change to %s after creation", actual, *algorithm)
+			default:
+				change.State, change.Summary = ChangeNoop, actual
+			}
+		}
+		plan.Changes = append(plan.Changes, change)
+	}
 	appendReleaseImmutabilityChanges(ctx, e.service, &plan, cfg.Repository, repository)
 	appendLabelChanges(ctx, e.service, &plan, cfg.Labels, repository)
 	appendMilestoneChanges(ctx, e.service, &plan, cfg.Milestones, repository)
@@ -293,6 +311,9 @@ func (e *Engine) Apply(ctx context.Context, cfg *config.Config, options Options)
 	repository := plan.Repository
 	info, err := e.service.GetRepository(ctx, repository)
 	created := false
+	if err == nil && !plan.Exists && cfg.Repository.HashAlgorithm != nil {
+		return plan, errors.New("repository appeared after planning; rerun apply to verify its hash algorithm")
+	}
 	if err != nil && !githubapi.IsNotFound(err) {
 		return plan, fmt.Errorf("get repository %s before apply: %w", repository, err)
 	}
@@ -415,6 +436,7 @@ func createRequest(desired config.RepositoryConfig, repository githubapi.Reposit
 		Description:         description,
 		Private:             &private,
 		Visibility:          desired.Visibility,
+		HashAlgorithm:       desired.HashAlgorithm,
 		AutoInit:            true,
 		AllowMergeCommit:    desired.AllowMergeCommit,
 		AllowSquashMerge:    desired.AllowSquashMerge,

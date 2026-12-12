@@ -290,6 +290,9 @@ func validateRepository(r RepositoryConfig) error {
 	if !oneOf(r.Visibility, "public", "private") {
 		return errors.New("repository.visibility must be public or private")
 	}
+	if r.HashAlgorithm != nil && !oneOf(*r.HashAlgorithm, "sha1", "sha256") {
+		return errors.New("repository.hashAlgorithm must be sha1 or sha256")
+	}
 	if r.MergeCommitTitle != "" && !oneOf(r.MergeCommitTitle, "MERGE_MESSAGE", "PR_TITLE") {
 		return errors.New("repository.mergeCommitTitle must be MERGE_MESSAGE or PR_TITLE")
 	}

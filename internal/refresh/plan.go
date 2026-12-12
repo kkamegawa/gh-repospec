@@ -178,6 +178,9 @@ func repositoryScalarChanges(current, desired config.RepositoryConfig) []ScalarC
 	if current.Homepage != nil && desired.Homepage != nil && *current.Homepage != *desired.Homepage {
 		add("repository.homepage", stringValue(*desired.Homepage))
 	}
+	if current.HashAlgorithm != nil && desired.HashAlgorithm != nil && *current.HashAlgorithm != *desired.HashAlgorithm {
+		add("repository.hashAlgorithm", stringValue(*desired.HashAlgorithm))
+	}
 	if current.Visibility != "" && current.Visibility != desired.Visibility && desired.Visibility != "" {
 		add("repository.visibility", stringValue(desired.Visibility))
 	}
