@@ -237,6 +237,23 @@ type Ruleset struct {
 	SourceType string `json:"source_type,omitempty"`
 }
 
+// ActionsPolicy is a repository Actions policy. Rule objects retain the
+// endpoint's complete JSON shape so callers can detect unrepresentable data.
+type ActionsPolicy struct {
+	ID          int64            `json:"id,omitempty"`
+	Name        string           `json:"name"`
+	Enforcement string           `json:"enforcement"`
+	Conditions  map[string]any   `json:"conditions,omitempty"`
+	Rules       []map[string]any `json:"rules,omitempty"`
+	SourceType  string           `json:"source_type,omitempty"`
+}
+
+type actionsPolicyList struct {
+	Policies []ActionsPolicy `json:"policies"`
+}
+
+func (l *actionsPolicyList) pageItems() []ActionsPolicy { return l.Policies }
+
 // BypassActor is one rulesets API bypass_actors entry. Unlike rules and
 // conditions its shape is fixed by the API, so it is typed rather than a raw
 // map. ActorID has no omitempty because GitHub still requires the field for

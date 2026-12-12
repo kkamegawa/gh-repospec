@@ -227,6 +227,57 @@ func (c *Client) CreateRuleset(ctx context.Context, repo Repository, ruleset Rul
 	return result, err
 }
 
+func (c *Client) ListActionsPolicies(ctx context.Context, repo Repository) ([]ActionsPolicy, error) {
+	items, err := listAllWrapped[ActionsPolicy](ctx, c, repoPath(repo)+"/actions/policies?has_parents=false", func() *actionsPolicyList { return &actionsPolicyList{} })
+	if err != nil {
+		return nil, err
+	}
+	for i := range items {
+		if items[i].ID <= 0 {
+			return nil, fmt.Errorf("Actions policy %q has no valid ID", items[i].Name)
+		}
+		detail, err := c.GetActionsPolicy(ctx, repo, items[i].ID)
+		if err != nil {
+			return nil, fmt.Errorf("get Actions policy %q details: %w", items[i].Name, err)
+		}
+		if len(detail.Rules) == 0 && len(items[i].Rules) > 0 {
+			detail.Rules = items[i].Rules
+		}
+		if detail.Name == "" || len(detail.Rules) == 0 {
+			return nil, fmt.Errorf("Actions policy %d returned incomplete details", items[i].ID)
+		}
+		if detail.SourceType == "" {
+			detail.SourceType = items[i].SourceType
+		}
+		items[i] = detail
+	}
+	return items, nil
+}
+
+func (c *Client) GetActionsPolicy(ctx context.Context, repo Repository, id int64) (ActionsPolicy, error) {
+	if id <= 0 {
+		return ActionsPolicy{}, fmt.Errorf("Actions policy ID must be positive")
+	}
+	var result ActionsPolicy
+	err := c.do(ctx, http.MethodGet, repoPath(repo)+"/actions/policies/"+strconv.FormatInt(id, 10), nil, &result)
+	return result, err
+}
+
+func (c *Client) CreateActionsPolicy(ctx context.Context, repo Repository, policy ActionsPolicy) (ActionsPolicy, error) {
+	var result ActionsPolicy
+	err := c.do(ctx, http.MethodPost, repoPath(repo)+"/actions/policies", policy, &result)
+	return result, err
+}
+
+func (c *Client) UpdateActionsPolicy(ctx context.Context, repo Repository, id int64, policy ActionsPolicy) (ActionsPolicy, error) {
+	if id <= 0 {
+		return ActionsPolicy{}, fmt.Errorf("Actions policy ID must be positive")
+	}
+	var result ActionsPolicy
+	err := c.do(ctx, http.MethodPut, repoPath(repo)+"/actions/policies/"+strconv.FormatInt(id, 10), policy, &result)
+	return result, err
+}
+
 func (c *Client) UpdateRuleset(ctx context.Context, repo Repository, id int64, ruleset Ruleset) (Ruleset, error) {
 	if id <= 0 {
 		return Ruleset{}, fmt.Errorf("ruleset ID must be positive")

@@ -442,6 +442,16 @@ func validateActions(actions *ActionsConfig) error {
 	if actions == nil {
 		return nil
 	}
+	policyNames := make([]string, 0, len(actions.Policies))
+	for _, policy := range actions.Policies {
+		if err := ValidateActionsPolicy(policy); err != nil {
+			return err
+		}
+		policyNames = append(policyNames, policy.Name)
+	}
+	if err := validateUnique("actions.policies", policyNames); err != nil {
+		return err
+	}
 	if actions.AllowedActions != "" && !oneOf(actions.AllowedActions, "all", "local_only", "selected") {
 		return errors.New("actions.allowedActions must be all, local_only, or selected")
 	}

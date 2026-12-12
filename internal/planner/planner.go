@@ -264,6 +264,7 @@ func (e *Engine) build(ctx context.Context, cfg *config.Config, options Options)
 			plan.Changes = append(plan.Changes, Change{Stage: StageRepository, Resource: "repository.hashAlgorithm", State: ChangeCreate, Summary: *algorithm})
 		}
 		appendDeferredChanges(ctx, e.service, &plan, cfg, repository, resolver)
+		planPolicies(ctx, e.service, &plan, cfg)
 		return finalize(plan), resolver, nil
 	}
 	plan.Exists = true
@@ -288,6 +289,7 @@ func (e *Engine) build(ctx context.Context, cfg *config.Config, options Options)
 	appendLabelChanges(ctx, e.service, &plan, cfg.Labels, repository)
 	appendMilestoneChanges(ctx, e.service, &plan, cfg.Milestones, repository)
 	appendActionsChanges(ctx, e.service, &plan, cfg.Actions, repository, cfg.Repository, info)
+	planPolicies(ctx, e.service, &plan, cfg)
 	appendRulesetChanges(ctx, e.service, &plan, cfg.Rulesets, repository, resolver)
 	appendSecurityChanges(ctx, e.service, &plan, cfg.Security, repository, info, true)
 	appendRepositorySettingsChanges(ctx, e.service, &plan, cfg.Settings, repository, true, info.DefaultBranch == "")
@@ -403,6 +405,9 @@ func (e *Engine) Apply(ctx context.Context, cfg *config.Config, options Options)
 		return plan, err
 	}
 	if err := e.applyActions(ctx, repository, cfg.Actions, options); err != nil {
+		return plan, err
+	}
+	if err := reconcilePolicies(ctx, e.service, repository, cfg.Actions, nil); err != nil {
 		return plan, err
 	}
 	if err := e.applyAgentVariables(ctx, repository, cfg.Agents, options); err != nil {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 
+	"github.com/kkamegawa/gh-repospec/internal/actionpolicy"
 	"github.com/kkamegawa/gh-repospec/internal/config"
 	"github.com/kkamegawa/gh-repospec/internal/githubapi"
 )
@@ -158,6 +159,36 @@ func importActions(ctx context.Context, reader Reader, repository githubapi.Repo
 	}
 	sort.Slice(cfg.Environments, func(i, j int) bool { return cfg.Environments[i].Name < cfg.Environments[j].Name })
 
+	if api, ok := reader.(interface {
+		ListActionsPolicies(context.Context, githubapi.Repository) ([]githubapi.ActionsPolicy, error)
+	}); ok {
+		policies, listErr := api.ListActionsPolicies(ctx, repository)
+		if listErr != nil {
+			if ctx.Err() != nil {
+				return nil, nil, ctx.Err()
+			}
+			diagnostics = append(diagnostics, Diagnostic{Resource: "actions.policies", Message: listErr.Error()})
+			return cfg, diagnostics, nil
+		}
+		names := map[string]int{}
+		for _, p := range policies {
+			if p.SourceType == "Repository" {
+				names[p.Name]++
+			}
+		}
+		for _, p := range policies {
+			if p.SourceType == "Organization" || p.SourceType == "Enterprise" {
+				continue
+			}
+			policy, decodeErr := actionpolicy.Decode(p)
+			if decodeErr != nil || names[p.Name] != 1 {
+				diagnostics = append(diagnostics, Diagnostic{Resource: "actions.policies." + p.Name, Message: "unsupported or ambiguous Actions policy"})
+				continue
+			}
+			cfg.Policies = append(cfg.Policies, policy)
+		}
+		sort.Slice(cfg.Policies, func(i, j int) bool { return cfg.Policies[i].Name < cfg.Policies[j].Name })
+	}
 	return cfg, diagnostics, nil
 }
 

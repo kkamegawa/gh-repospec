@@ -230,11 +230,24 @@ type ActionsConfig struct {
 	CanApprovePullRequestWorkflows *bool                           `json:"canApprovePullRequestWorkflows,omitempty" yaml:"canApprovePullRequestWorkflows,omitempty"`
 	// ForkPullRequestApproval selects when a fork pull request workflow run
 	// requires manual approval. GitHub rejects this on private repositories.
-	ForkPullRequestApproval string        `json:"forkPullRequestApproval,omitempty" yaml:"forkPullRequestApproval,omitempty"`
-	WorkflowAccessLevel     string        `json:"workflowAccessLevel,omitempty" yaml:"workflowAccessLevel,omitempty"`
-	Variables               []VariableRef `json:"variables,omitempty" yaml:"variables,omitempty"`
-	Secrets                 []SecretRef   `json:"secrets,omitempty" yaml:"secrets,omitempty"`
-	Environments            []Environment `json:"environments,omitempty" yaml:"environments,omitempty"`
+	ForkPullRequestApproval string                `json:"forkPullRequestApproval,omitempty" yaml:"forkPullRequestApproval,omitempty"`
+	WorkflowAccessLevel     string                `json:"workflowAccessLevel,omitempty" yaml:"workflowAccessLevel,omitempty"`
+	Variables               []VariableRef         `json:"variables,omitempty" yaml:"variables,omitempty"`
+	Secrets                 []SecretRef           `json:"secrets,omitempty" yaml:"secrets,omitempty"`
+	Environments            []Environment         `json:"environments,omitempty" yaml:"environments,omitempty"`
+	Policies                []ActionsPolicyConfig `json:"policies,omitempty" yaml:"policies,omitempty"`
+}
+
+type ActionsPolicyConfig struct {
+	Name         string                     `json:"name" yaml:"name"`
+	Enforcement  string                     `json:"enforcement" yaml:"enforcement"`
+	WorkflowPath *ActionsPolicyWorkflowPath `json:"workflowPath,omitempty" yaml:"workflowPath,omitempty"`
+	Rules        []RulesetRule              `json:"rules" yaml:"rules"`
+}
+
+type ActionsPolicyWorkflowPath struct {
+	Include []string `json:"include" yaml:"include"`
+	Exclude []string `json:"exclude,omitempty" yaml:"exclude,omitempty"`
 }
 
 // OIDCSubjectCustomizationConfig describes the repository-level Actions OIDC
