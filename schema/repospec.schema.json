@@ -293,7 +293,8 @@
         "reviewEffort": { "type": "string", "pattern": "\\S", "description": "A review effort available on the target repository, or inherit to clear the repository override." },
         "customInstructionsEnabled": { "type": "boolean" },
         "mcpEnabled": { "type": "boolean" },
-        "severityFilter": { "enum": ["no_filter", "low", "low_and_medium"] }
+        "severityFilter": { "enum": ["no_filter", "low", "low_and_medium"] },
+        "crossRepoContextEnabled": { "type": "boolean" }
       }
     },
     "interactionLimit": { "type": "object", "additionalProperties": false, "required": ["enabled"], "properties": { "enabled": { "type": "boolean" }, "limit": { "enum": ["existing_users", "contributors_only", "collaborators_only"] }, "expiry": { "enum": ["one_day", "three_days", "one_week", "one_month", "six_months"] } } },

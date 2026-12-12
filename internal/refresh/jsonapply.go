@@ -140,6 +140,8 @@ func applyScalarsToConfig(cfg *config.Config, scalars []ScalarChange) error {
 			cfg.Settings.CopilotCodeReview.MCPEnabled = boolPtr(sc.Value.Bool)
 		case "settings.copilotCodeReview.severityFilter":
 			cfg.Settings.CopilotCodeReview.SeverityFilter = strPtr(sc.Value.Str)
+		case "settings.copilotCodeReview.crossRepoContextEnabled":
+			cfg.Settings.CopilotCodeReview.CrossRepoContextEnabled = boolPtr(sc.Value.Bool)
 		default:
 			return fmt.Errorf("unrecognized scalar path %q", sc.Path)
 		}

@@ -69,11 +69,13 @@ func TestApplyJSONUpdatesDeclaredCopilotCodeReviewFields(t *testing.T) {
 		Repository:    config.RepositoryConfig{Owner: "octo", Name: "demo", Visibility: "public"},
 		Settings: &config.RepositorySettings{CopilotCodeReview: &config.CopilotCodeReviewConfig{
 			ReviewEffort: strPtr("balanced"), MCPEnabled: boolPtr(true),
+			CrossRepoContextEnabled: boolPtr(true),
 		}},
 	}
 	data, err := ApplyJSON(current, Plan{Scalars: []ScalarChange{
 		{Path: "settings.copilotCodeReview.reviewEffort", Value: stringValue("max")},
 		{Path: "settings.copilotCodeReview.mcpEnabled", Value: boolValue(false)},
+		{Path: "settings.copilotCodeReview.crossRepoContextEnabled", Value: boolValue(false)},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +85,7 @@ func TestApplyJSONUpdatesDeclaredCopilotCodeReviewFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings := updated.Settings.CopilotCodeReview
-	if settings.ReviewEffort == nil || *settings.ReviewEffort != "max" || settings.MCPEnabled == nil || *settings.MCPEnabled {
+	if settings.ReviewEffort == nil || *settings.ReviewEffort != "max" || settings.MCPEnabled == nil || *settings.MCPEnabled || settings.CrossRepoContextEnabled == nil || *settings.CrossRepoContextEnabled {
 		t.Fatalf("CopilotCodeReview = %#v", settings)
 	}
 	if *current.Settings.CopilotCodeReview.MCPEnabled != true {

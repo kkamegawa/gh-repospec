@@ -370,10 +370,11 @@ func TestImportMapsCopilotCodeReviewSettingsAndPreservesFalse(t *testing.T) {
 	customInstructions := false
 	mcp := true
 	severity := "low_and_medium"
+	crossRepo := false
 	reader.copilotCodeReview = githubapi.CopilotCodeReviewSettings{
 		ReviewEffort:              githubapi.CopilotReviewEffort{Configured: &reviewEffort, Effective: "max"},
 		AvailableReviewEfforts:    []string{"lite", "balanced", "max"},
-		CustomInstructionsEnabled: &customInstructions, MCPEnabled: &mcp, SeverityFilter: &severity,
+		CustomInstructionsEnabled: &customInstructions, MCPEnabled: &mcp, SeverityFilter: &severity, CrossRepoContextEnabled: &crossRepo,
 	}
 
 	result, err := Import(context.Background(), reader, testRepo())
@@ -381,7 +382,7 @@ func TestImportMapsCopilotCodeReviewSettingsAndPreservesFalse(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings := result.Config.Settings.CopilotCodeReview
-	if settings == nil || settings.ReviewEffort == nil || *settings.ReviewEffort != "max" || settings.CustomInstructionsEnabled == nil || *settings.CustomInstructionsEnabled || settings.MCPEnabled == nil || !*settings.MCPEnabled || settings.SeverityFilter == nil || *settings.SeverityFilter != severity {
+	if settings == nil || settings.ReviewEffort == nil || *settings.ReviewEffort != "max" || settings.CustomInstructionsEnabled == nil || *settings.CustomInstructionsEnabled || settings.MCPEnabled == nil || !*settings.MCPEnabled || settings.SeverityFilter == nil || *settings.SeverityFilter != severity || settings.CrossRepoContextEnabled == nil || *settings.CrossRepoContextEnabled {
 		t.Fatalf("CopilotCodeReview = %#v, want configured value and explicit false preserved", settings)
 	}
 }

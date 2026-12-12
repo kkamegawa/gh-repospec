@@ -163,6 +163,9 @@ func copilotCodeReviewScalarChanges(current, desired *config.CopilotCodeReviewCo
 	if current.SeverityFilter != nil && desired.SeverityFilter != nil && *current.SeverityFilter != *desired.SeverityFilter {
 		changes = append(changes, ScalarChange{Path: "settings.copilotCodeReview.severityFilter", Value: stringValue(*desired.SeverityFilter)})
 	}
+	if current.CrossRepoContextEnabled != nil && desired.CrossRepoContextEnabled != nil && *current.CrossRepoContextEnabled != *desired.CrossRepoContextEnabled {
+		changes = append(changes, ScalarChange{Path: "settings.copilotCodeReview.crossRepoContextEnabled", Value: boolValue(*desired.CrossRepoContextEnabled)})
+	}
 	return changes
 }
 

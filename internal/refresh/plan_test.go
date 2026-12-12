@@ -46,6 +46,15 @@ func TestComputePlanRefreshesOnlyDeclaredCopilotReviewSettings(t *testing.T) {
 	}
 }
 
+func TestComputePlanRefreshesCrossRepoContext(t *testing.T) {
+	current := &config.CopilotCodeReviewConfig{CrossRepoContextEnabled: boolPtr(true)}
+	desired := &config.CopilotCodeReviewConfig{CrossRepoContextEnabled: boolPtr(false)}
+	changes := copilotCodeReviewScalarChanges(current, desired)
+	if len(changes) != 1 || changes[0].Path != "settings.copilotCodeReview.crossRepoContextEnabled" || changes[0].Value.Bool {
+		t.Fatalf("changes = %#v", changes)
+	}
+}
+
 func TestComputePlanNoopWhenValuesAlreadyMatch(t *testing.T) {
 	t.Parallel()
 	cfg := func() config.RepositoryConfig {

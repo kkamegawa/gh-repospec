@@ -54,6 +54,7 @@ type CopilotCodeReviewConfig struct {
 	CustomInstructionsEnabled *bool   `json:"customInstructionsEnabled,omitempty" yaml:"customInstructionsEnabled,omitempty"`
 	MCPEnabled                *bool   `json:"mcpEnabled,omitempty" yaml:"mcpEnabled,omitempty"`
 	SeverityFilter            *string `json:"severityFilter,omitempty" yaml:"severityFilter,omitempty"`
+	CrossRepoContextEnabled   *bool   `json:"crossRepoContextEnabled,omitempty" yaml:"crossRepoContextEnabled,omitempty"`
 }
 
 type InteractionLimitConfig struct {

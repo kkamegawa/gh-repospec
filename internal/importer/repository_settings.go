@@ -238,7 +238,12 @@ func importCopilotCodeReviewSettings(value githubapi.CopilotCodeReviewSettings) 
 	} else {
 		settings.SeverityFilter = value.SeverityFilter
 	}
-	if settings.ReviewEffort == nil && settings.CustomInstructionsEnabled == nil && settings.MCPEnabled == nil && settings.SeverityFilter == nil {
+	if value.CrossRepoContextEnabled == nil {
+		diagnostics = append(diagnostics, Diagnostic{Resource: "settings.copilotCodeReview.crossRepoContextEnabled", Message: "GitHub did not return this Copilot Code Review setting"})
+	} else {
+		settings.CrossRepoContextEnabled = value.CrossRepoContextEnabled
+	}
+	if settings.ReviewEffort == nil && settings.CustomInstructionsEnabled == nil && settings.MCPEnabled == nil && settings.SeverityFilter == nil && settings.CrossRepoContextEnabled == nil {
 		return nil, diagnostics
 	}
 	return &settings, diagnostics
