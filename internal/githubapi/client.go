@@ -172,6 +172,9 @@ func (c *Client) doWithRetry(ctx context.Context, method, apiPath string, input,
 			return apiErr
 		}
 		defer func() { _ = resp.Body.Close() }()
+		if method == http.MethodPut && strings.HasSuffix(apiPath, "/vulnerability-alerts") && resp.StatusCode == http.StatusAccepted {
+			return ErrVulnerabilityAlertsAccepted
+		}
 		if output != nil && resp.StatusCode != http.StatusNoContent {
 			if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(output); err != nil && !errors.Is(err, io.EOF) {
 				return fmt.Errorf("decode GitHub API response: %w", err)

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/kkamegawa/gh-repospec/internal/config"
 	"github.com/kkamegawa/gh-repospec/internal/githubapi"
@@ -1449,10 +1450,25 @@ func (e *Engine) applyRemainingSecurity(ctx context.Context, repository githubap
 	if desired == nil {
 		return nil
 	}
+	alertsConfirmed := true
 	if desired.DependabotAlerts != nil {
-		if err := e.service.SetVulnerabilityAlerts(ctx, repository, desired.DependabotAlerts.Enabled); err != nil {
+		alertsErr := e.service.SetVulnerabilityAlerts(ctx, repository, desired.DependabotAlerts.Enabled)
+		if errors.Is(alertsErr, githubapi.ErrVulnerabilityAlertsAccepted) {
+			if desired.DependabotSecurityUpdates != nil && desired.DependabotSecurityUpdates.Enabled {
+				alertsErr = waitForDependabotAlerts(ctx, e.service, repository)
+			} else {
+				alertsErr = nil
+			}
+		}
+		if errors.Is(alertsErr, context.Canceled) || errors.Is(alertsErr, context.DeadlineExceeded) {
+			return fmt.Errorf("set Dependabot alerts for %s: %w", repository, alertsErr)
+		}
+		if desired.DependabotAlerts.Enabled && alertsErr != nil {
+			alertsConfirmed = false
+		}
+		if alertsErr != nil {
 			if !desired.DependabotAlerts.Optional {
-				return fmt.Errorf("set Dependabot alerts for %s: %w", repository, err)
+				return fmt.Errorf("set Dependabot alerts for %s: %w", repository, alertsErr)
 			}
 		}
 	}
@@ -1461,6 +1477,9 @@ func (e *Engine) applyRemainingSecurity(ctx context.Context, repository githubap
 		// satisfied; re-checking here means a stale plan can never reach a
 		// write GitHub is known to reject.
 		alertsEnabled, alertsKnown := effectiveDependabotAlertsEnabled(ctx, e.service, repository, true, desired)
+		if desired.DependabotAlerts != nil && desired.DependabotAlerts.Enabled && !alertsConfirmed {
+			alertsEnabled, alertsKnown = false, true
+		}
 		if !alertsKnown || !alertsEnabled {
 			if !desired.DependabotSecurityUpdates.Optional {
 				return fmt.Errorf("set Dependabot security updates for %s: requires security.dependabotAlerts to be enabled", repository)
@@ -1499,6 +1518,30 @@ func (e *Engine) applyRemainingSecurity(ctx context.Context, repository githubap
 		}
 	}
 	return nil
+}
+
+func waitForDependabotAlerts(ctx context.Context, service Service, repository githubapi.Repository) error {
+	const attempts = 8
+	for attempt := 0; attempt < attempts; attempt++ {
+		enabled, err := service.GetVulnerabilityAlertsEnabled(ctx, repository)
+		if err != nil {
+			return fmt.Errorf("confirm Dependabot alert restoration: %w", err)
+		}
+		if enabled {
+			return nil
+		}
+		if attempt+1 == attempts {
+			break
+		}
+		timer := time.NewTimer(250 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+	}
+	return errors.New("Dependabot alerts were not enabled before the polling limit")
 }
 
 // applyCodeQLDefaultSetup writes a declared CodeQL default setup state unless
