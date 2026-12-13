@@ -246,7 +246,7 @@ type ActionsPolicyConfig struct {
 }
 
 type ActionsPolicyWorkflowPath struct {
-	Include []string `json:"include" yaml:"include"`
+	Include []string `json:"include,omitempty" yaml:"include,omitempty"`
 	Exclude []string `json:"exclude,omitempty" yaml:"exclude,omitempty"`
 }
 

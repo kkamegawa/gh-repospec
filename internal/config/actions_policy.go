@@ -62,6 +62,10 @@ func validPolicyRule(rule RulesetRule) bool {
 				if v <= 0 {
 					return false
 				}
+			case int64:
+				if v <= 0 {
+					return false
+				}
 			case float64:
 				if v <= 0 || v > 9007199254740991 || v != float64(int64(v)) {
 					return false

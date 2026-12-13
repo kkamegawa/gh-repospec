@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/kkamegawa/gh-repospec/internal/config"
@@ -35,7 +36,26 @@ func Decode(p githubapi.ActionsPolicy) (config.ActionsPolicyConfig, error) {
 	if err := decodeStrict(p.Rules, &c.Rules); err != nil {
 		return c, err
 	}
+	normalizeActorIDs(c.Rules)
 	return c, config.ValidateActionsPolicy(c)
+}
+
+// normalizeActorIDs turns the float64 IDs produced by the JSON decoder into
+// integers, so YAML output never renders them in exponent notation.
+func normalizeActorIDs(rules []config.RulesetRule) {
+	const maxExactInteger = 1<<53 - 1
+	for _, rule := range rules {
+		actors, _ := rule.Parameters["allowed_actors"].([]any)
+		for _, raw := range actors {
+			actor, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			if id, ok := actor["id"].(float64); ok && id == math.Trunc(id) && math.Abs(id) <= maxExactInteger {
+				actor["id"] = int64(id)
+			}
+		}
+	}
 }
 
 func decodeStrict(value, target any) error {
