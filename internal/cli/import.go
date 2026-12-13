@@ -328,6 +328,30 @@ func explicitFormat(options importOptions) string {
 // changed, including which declared entries were left alone because GitHub
 // does not have them.
 func printRefreshPlan(output io.Writer, plan refresh.Plan) error {
+	if plan.Policies != nil {
+		for _, name := range plan.Policies.UpdatedKeys {
+			if _, err := fmt.Fprintf(output, "UPDATE actions.policies[%s]\n", name); err != nil {
+				return err
+			}
+		}
+		for _, name := range plan.Policies.AddedKeys {
+			if _, err := fmt.Fprintf(output, "ADD actions.policies[%s]\n", name); err != nil {
+				return err
+			}
+		}
+	}
+	if plan.Tags != nil {
+		for _, name := range plan.Tags.UpdatedKeys {
+			if _, err := fmt.Fprintf(output, "UPDATE agents.automationTags[%s]\n", name); err != nil {
+				return err
+			}
+		}
+		for _, name := range plan.Tags.AddedKeys {
+			if _, err := fmt.Fprintf(output, "ADD agents.automationTags[%s]\n", name); err != nil {
+				return err
+			}
+		}
+	}
 	for _, sc := range plan.Scalars {
 		if _, err := fmt.Fprintf(output, "UPDATE %s\n", sc.Path); err != nil {
 			return err

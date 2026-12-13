@@ -7,7 +7,6 @@ import (
 
 	"github.com/goccy/go-yaml/ast"
 	"github.com/goccy/go-yaml/token"
-	"github.com/kkamegawa/gh-repospec/internal/config"
 	yamlv3 "gopkg.in/yaml.v3"
 )
 
@@ -54,6 +53,20 @@ func ApplyYAML(original []byte, plan Plan) ([]byte, error) {
 		replacements = append(replacements, reps...)
 	}
 
+	if plan.Policies != nil {
+		reps, err := sequenceEdits(source, topSpans, "actions", "policies", plan.Policies)
+		if err != nil {
+			return nil, err
+		}
+		replacements = append(replacements, reps...)
+	}
+	if plan.Tags != nil {
+		reps, err := sequenceEdits(source, topSpans, "agents", "automationTags", plan.Tags)
+		if err != nil {
+			return nil, err
+		}
+		replacements = append(replacements, reps...)
+	}
 	out, err := applyReplacements(source, replacements)
 	if err != nil {
 		return nil, err
@@ -422,10 +435,10 @@ func rulesetReplacements(source []byte, topSpans []fieldSpan, change *RulesetCha
 // renderRulesetBlock renders a whole ruleset as a fresh block sequence
 // entry via the same strict YAML encoding config.Load reads back, reindented
 // to indent and prefixed with "- ".
-func renderRulesetBlock(indent string, ruleset config.RulesetConfig) (string, error) {
-	data, err := yamlv3.Marshal(ruleset)
+func renderRulesetBlock(indent string, value any) (string, error) {
+	data, err := yamlv3.Marshal(value)
 	if err != nil {
-		return "", fmt.Errorf("render ruleset: %w", err)
+		return "", fmt.Errorf("render sequence entry: %w", err)
 	}
 	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
 	var b strings.Builder

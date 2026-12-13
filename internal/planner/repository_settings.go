@@ -409,6 +409,7 @@ func appendCopilotCodeReviewChanges(ctx context.Context, service Service, append
 		{name: "customInstructionsEnabled", requested: desired.CustomInstructionsEnabled != nil},
 		{name: "mcpEnabled", requested: desired.MCPEnabled != nil},
 		{name: "severityFilter", requested: desired.SeverityFilter != nil},
+		{name: "crossRepoContextEnabled", requested: desired.CrossRepoContextEnabled != nil},
 	}
 	if !exists {
 		for _, field := range fields {
@@ -460,6 +461,13 @@ func appendCopilotCodeReviewChanges(ctx context.Context, service Service, append
 			appendChange("copilotCodeReview.severityFilter", ChangeUpdate, "set Copilot comment severity filter")
 		}
 	}
+	if desired.CrossRepoContextEnabled != nil {
+		if actual.CrossRepoContextEnabled == nil {
+			appendChange("copilotCodeReview.crossRepoContextEnabled", ChangeBlocked, "GitHub did not return this Copilot Code Review setting")
+		} else {
+			appendCopilotBooleanChange(appendChange, "crossRepoContextEnabled", *desired.CrossRepoContextEnabled, actual.CrossRepoContextEnabled)
+		}
+	}
 }
 
 func appendCopilotBooleanChange(appendChange func(string, ChangeState, string), field string, desired bool, actual *bool) {
@@ -500,6 +508,12 @@ func applyCopilotCodeReviewSettings(ctx context.Context, service Service, reposi
 	}
 	if desired.SeverityFilter != nil && (actual.SeverityFilter == nil || *actual.SeverityFilter != *desired.SeverityFilter) {
 		request.SeverityFilter = desired.SeverityFilter
+	}
+	if desired.CrossRepoContextEnabled != nil && (actual.CrossRepoContextEnabled == nil || *actual.CrossRepoContextEnabled != *desired.CrossRepoContextEnabled) {
+		if actual.CrossRepoContextEnabled == nil {
+			return fmt.Errorf("configure Copilot code review settings for %s: GitHub did not return cross_repo_context_enabled", repository)
+		}
+		request.CrossRepoContextEnabled = desired.CrossRepoContextEnabled
 	}
 	if request == (githubapi.CopilotCodeReviewSettingsRequest{}) {
 		return nil

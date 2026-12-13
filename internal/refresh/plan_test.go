@@ -46,6 +46,15 @@ func TestComputePlanRefreshesOnlyDeclaredCopilotReviewSettings(t *testing.T) {
 	}
 }
 
+func TestComputePlanRefreshesCrossRepoContext(t *testing.T) {
+	current := &config.CopilotCodeReviewConfig{CrossRepoContextEnabled: boolPtr(true)}
+	desired := &config.CopilotCodeReviewConfig{CrossRepoContextEnabled: boolPtr(false)}
+	changes := copilotCodeReviewScalarChanges(current, desired)
+	if len(changes) != 1 || changes[0].Path != "settings.copilotCodeReview.crossRepoContextEnabled" || changes[0].Value.Bool {
+		t.Fatalf("changes = %#v", changes)
+	}
+}
+
 func TestComputePlanNoopWhenValuesAlreadyMatch(t *testing.T) {
 	t.Parallel()
 	cfg := func() config.RepositoryConfig {
@@ -270,6 +279,28 @@ func hasScalar(scalars []ScalarChange, path string, value ScalarValue) bool {
 		}
 	}
 	return false
+}
+
+func TestRefreshOnlyDeclaredReadableHashAlgorithm(t *testing.T) {
+	t.Parallel()
+	current := &config.Config{Repository: config.RepositoryConfig{HashAlgorithm: strPtr("sha1")}}
+	live := &config.Config{Repository: config.RepositoryConfig{HashAlgorithm: strPtr("sha256")}}
+	plan := computePlan(current, live)
+	src := "repository:\n  hashAlgorithm: sha1 # preserve\n"
+	got, err := ApplyYAML([]byte(src), plan)
+	if err != nil || string(got) != "repository:\n  hashAlgorithm: sha256 # preserve\n" {
+		t.Fatalf("yaml: %s %v", got, err)
+	}
+	updated, err := deepCopyConfig(current)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := applyScalarsToConfig(updated, plan.Scalars); err != nil || *updated.Repository.HashAlgorithm != "sha256" {
+		t.Fatal("json refresh failed")
+	}
+	if computePlan(current, &config.Config{}).Changed() || computePlan(&config.Config{}, live).Changed() {
+		t.Fatal("unexpected hash refresh")
+	}
 }
 
 func hasScalarPath(scalars []ScalarChange, path string) bool {

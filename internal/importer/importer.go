@@ -70,6 +70,8 @@ type Reader interface {
 	GetAIScan(context.Context, githubapi.Repository) (githubapi.AIScanSetting, error)
 	ListAgentVariables(context.Context, githubapi.Repository) (githubapi.AgentVariableList, error)
 	ListAgentSecrets(context.Context, githubapi.Repository) (githubapi.SecretList, error)
+	ListAgentAutomationTags(context.Context, githubapi.Repository) (githubapi.AgentAutomationTagList, error)
+	ListAgentAutomations(context.Context, githubapi.Repository) (githubapi.AgentAutomationsList, error)
 }
 
 var _ Reader = (*githubapi.Client)(nil)
@@ -145,6 +147,17 @@ func Import(ctx context.Context, reader Reader, repository githubapi.Repository)
 			Agents:        agents,
 			Settings:      repositorySettings,
 		},
+	}
+	if hashes, ok := reader.(githubapi.HashAlgorithmReader); ok {
+		algorithm, readErr := hashes.GetHashAlgorithm(ctx, repository)
+		if readErr != nil {
+			if ctx.Err() != nil {
+				return Result{}, ctx.Err()
+			}
+			result.Diagnostics = append(result.Diagnostics, Diagnostic{Resource: "repository.hashAlgorithm", Message: readErr.Error()})
+		} else {
+			result.Config.Repository.HashAlgorithm = &algorithm
+		}
 	}
 	result.Diagnostics = append(result.Diagnostics, rulesetDiagnostics...)
 	result.Diagnostics = append(result.Diagnostics, actionsDiagnostics...)

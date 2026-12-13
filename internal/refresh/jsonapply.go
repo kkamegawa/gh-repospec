@@ -27,6 +27,12 @@ func ApplyJSON(current *config.Config, plan Plan) ([]byte, error) {
 	if plan.Rulesets != nil {
 		updated.Rulesets = applyRulesetChange(updated.Rulesets, plan.Rulesets)
 	}
+	if plan.Policies != nil {
+		updated.Actions.Policies = plan.Policies.Entries
+	}
+	if plan.Tags != nil {
+		updated.Agents.AutomationTags = plan.Tags.Entries
+	}
 	data, err := json.MarshalIndent(updated, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("render refreshed JSON: %w", err)
@@ -64,6 +70,8 @@ func applyScalarsToConfig(cfg *config.Config, scalars []ScalarChange) error {
 			cfg.Repository.Description = strPtr(sc.Value.Str)
 		case "repository.homepage":
 			cfg.Repository.Homepage = strPtr(sc.Value.Str)
+		case "repository.hashAlgorithm":
+			cfg.Repository.HashAlgorithm = strPtr(sc.Value.Str)
 		case "repository.visibility":
 			cfg.Repository.Visibility = sc.Value.Str
 		case "repository.defaultBranch":
@@ -138,6 +146,8 @@ func applyScalarsToConfig(cfg *config.Config, scalars []ScalarChange) error {
 			cfg.Settings.CopilotCodeReview.MCPEnabled = boolPtr(sc.Value.Bool)
 		case "settings.copilotCodeReview.severityFilter":
 			cfg.Settings.CopilotCodeReview.SeverityFilter = strPtr(sc.Value.Str)
+		case "settings.copilotCodeReview.crossRepoContextEnabled":
+			cfg.Settings.CopilotCodeReview.CrossRepoContextEnabled = boolPtr(sc.Value.Bool)
 		default:
 			return fmt.Errorf("unrecognized scalar path %q", sc.Path)
 		}

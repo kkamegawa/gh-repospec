@@ -204,6 +204,7 @@
         "homepage": { "type": "string" },
         "archived": { "type": "boolean" },
         "visibility": { "enum": ["public", "private"] },
+        "hashAlgorithm": { "enum": ["sha1", "sha256"] },
         "allowVisibilityChange": { "type": "boolean" },
         "defaultBranch": { "type": "string", "minLength": 1 },
         "topics": { "$ref": "#/$defs/stringList" },
@@ -260,6 +261,41 @@
         "workflowAccessLevel": { "enum": ["none", "user", "organization"] },
         "variables": { "type": "array", "items": { "$ref": "#/$defs/variable" } },
         "secrets": { "type": "array", "items": { "$ref": "#/$defs/secret" } },
+        "policies": {
+          "type": "array", "items": {
+            "type": "object", "additionalProperties": false, "required": ["name", "enforcement", "rules"],
+            "properties": {
+              "name": { "type": "string", "pattern": "\\S" },
+              "enforcement": { "enum": ["active", "disabled"] },
+              "workflowPath": {
+                "type": "object", "additionalProperties": false,
+                "properties": { "include": { "$ref": "#/$defs/stringList" }, "exclude": { "$ref": "#/$defs/stringList" } },
+                "anyOf": [
+                  { "required": ["include"], "properties": { "include": { "minItems": 1 } } },
+                  { "required": ["exclude"], "properties": { "exclude": { "minItems": 1 } } }
+                ]
+              },
+              "rules": { "type": "array", "minItems": 1, "items": { "oneOf": [
+                { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "require_lockfile" } } },
+                { "type": "object", "additionalProperties": false, "required": ["type", "parameters"], "properties": {
+                  "type": { "const": "restrict_action_events" },
+                  "parameters": { "type": "object", "additionalProperties": false, "required": ["allowed_events"], "properties": {
+                    "allowed_events": { "type": "array", "minItems": 1, "items": { "enum": ["branch_protection_rule","check_run","check_suite","create","delete","deployment","deployment_status","discussion","discussion_comment","fork","gollum","image_version","issue_comment","issues","label","merge_group","milestone","page_build","project","project_card","project_column","public","pull_request","pull_request_review","pull_request_review_comment","pull_request_target","push","registry_package","release","repository_dispatch","schedule","status","watch","workflow_call","workflow_dispatch","workflow_run"] } }
+                  } }
+                } },
+                { "type": "object", "additionalProperties": false, "required": ["type", "parameters"], "properties": {
+                  "type": { "const": "restrict_actions_actors" },
+                  "parameters": { "type": "object", "additionalProperties": false, "required": ["allowed_actors"], "properties": {
+                    "allowed_actors": { "type": "array", "minItems": 1, "items": {
+                      "type": "object", "additionalProperties": false, "required": ["type", "id"],
+                      "properties": { "type": { "enum": ["User","Bot","Team","BusinessTeam","EnterpriseTeam","IntegrationInstallation","App","RepositoryRole"] }, "id": { "type": "integer", "minimum": 1 } }
+                    } }
+                  } }
+                } }
+              ] } }
+            }
+          }
+        },
         "environments": { "type": "array", "items": { "$ref": "#/$defs/environment" } }
       }
     },
@@ -292,7 +328,8 @@
         "reviewEffort": { "type": "string", "pattern": "\\S", "description": "A review effort available on the target repository, or inherit to clear the repository override." },
         "customInstructionsEnabled": { "type": "boolean" },
         "mcpEnabled": { "type": "boolean" },
-        "severityFilter": { "enum": ["no_filter", "low", "low_and_medium"] }
+        "severityFilter": { "enum": ["no_filter", "low", "low_and_medium"] },
+        "crossRepoContextEnabled": { "type": "boolean" }
       }
     },
     "interactionLimit": { "type": "object", "additionalProperties": false, "required": ["enabled"], "properties": { "enabled": { "type": "boolean" }, "limit": { "enum": ["existing_users", "contributors_only", "collaborators_only"] }, "expiry": { "enum": ["one_day", "three_days", "one_week", "one_month", "six_months"] } } },
@@ -356,6 +393,17 @@
       "type": "object", "additionalProperties": false,
       "properties": {
         "variables": { "type": "array", "items": { "$ref": "#/$defs/variable" } }, "secrets": { "type": "array", "items": { "$ref": "#/$defs/secret" } },
+        "automationTags": {
+          "type": "array", "items": {
+            "type": "object", "additionalProperties": false, "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "pattern": "\\S" },
+              "id": { "type": "string", "minLength": 1 },
+              "description": { "type": "string" },
+              "automationIds": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } }
+            }
+          }
+        },
         "mcpConfigPath": { "type": "string" }, "instructionsPath": { "type": "string" }, "customAgentsPath": { "type": "string" }, "skillsPath": { "type": "string" }
       }
     },

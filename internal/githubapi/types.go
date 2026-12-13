@@ -84,19 +84,20 @@ type Owner struct {
 // CreateRepositoryRequest is used for either a user or organization repository.
 // Owner is empty when creating a repository for the authenticated user.
 type CreateRepositoryRequest struct {
-	Owner               string `json:"-"`
-	Name                string `json:"name"`
-	Description         string `json:"description,omitempty"`
-	Private             *bool  `json:"private,omitempty"`
-	Visibility          string `json:"visibility,omitempty"`
-	AutoInit            bool   `json:"auto_init"`
-	AllowSquashMerge    *bool  `json:"allow_squash_merge,omitempty"`
-	AllowMergeCommit    *bool  `json:"allow_merge_commit,omitempty"`
-	AllowRebaseMerge    *bool  `json:"allow_rebase_merge,omitempty"`
-	AllowAutoMerge      *bool  `json:"allow_auto_merge,omitempty"`
-	DeleteBranchOnMerge *bool  `json:"delete_branch_on_merge,omitempty"`
-	HasDownloads        *bool  `json:"has_downloads,omitempty"`
-	IsTemplate          *bool  `json:"is_template,omitempty"`
+	HashAlgorithm       *string `json:"hash_algorithm,omitempty"`
+	Owner               string  `json:"-"`
+	Name                string  `json:"name"`
+	Description         string  `json:"description,omitempty"`
+	Private             *bool   `json:"private,omitempty"`
+	Visibility          string  `json:"visibility,omitempty"`
+	AutoInit            bool    `json:"auto_init"`
+	AllowSquashMerge    *bool   `json:"allow_squash_merge,omitempty"`
+	AllowMergeCommit    *bool   `json:"allow_merge_commit,omitempty"`
+	AllowRebaseMerge    *bool   `json:"allow_rebase_merge,omitempty"`
+	AllowAutoMerge      *bool   `json:"allow_auto_merge,omitempty"`
+	DeleteBranchOnMerge *bool   `json:"delete_branch_on_merge,omitempty"`
+	HasDownloads        *bool   `json:"has_downloads,omitempty"`
+	IsTemplate          *bool   `json:"is_template,omitempty"`
 }
 
 // UpdateRepositoryRequest contains only fields that GitHub's update repository API supports.
@@ -235,6 +236,23 @@ type Ruleset struct {
 	// does not own and therefore cannot represent as a declared ruleset.
 	SourceType string `json:"source_type,omitempty"`
 }
+
+// ActionsPolicy is a repository Actions policy. Rule objects retain the
+// endpoint's complete JSON shape so callers can detect unrepresentable data.
+type ActionsPolicy struct {
+	ID          int64            `json:"id,omitempty"`
+	Name        string           `json:"name"`
+	Enforcement string           `json:"enforcement"`
+	Conditions  map[string]any   `json:"conditions,omitempty"`
+	Rules       []map[string]any `json:"rules,omitempty"`
+	SourceType  string           `json:"source_type,omitempty"`
+}
+
+type actionsPolicyList struct {
+	Policies []ActionsPolicy `json:"policies"`
+}
+
+func (l *actionsPolicyList) pageItems() []ActionsPolicy { return l.Policies } //nolint:unused // see customRepositoryRoleList.pageItems
 
 // BypassActor is one rulesets API bypass_actors entry. Unlike rules and
 // conditions its shape is fixed by the API, so it is typed rather than a raw
@@ -608,6 +626,46 @@ type AgentVariable struct {
 type AgentVariableList struct {
 	TotalCount int             `json:"total_count"`
 	Variables  []AgentVariable `json:"variables"`
+}
+
+type AgentAutomationTag struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	Version     string `json:"version"`
+}
+type AgentAutomationTagList struct {
+	TotalCount int                  `json:"total_count"`
+	Tags       []AgentAutomationTag `json:"tags"`
+}
+
+func (l *AgentAutomationTagList) pageItems() []AgentAutomationTag { return l.Tags } //nolint:unused // see customRepositoryRoleList.pageItems
+
+type AgentAutomationMembership struct {
+	AutomationID      string   `json:"automation_id"`
+	TagIDs            []string `json:"tag_ids"`
+	UnavailableTagIDs []string `json:"unavailable_tag_ids"`
+	Version           string   `json:"version"`
+}
+type AgentAutomation struct {
+	ID                   string   `json:"id"`
+	TagIDs               []string `json:"tag_ids"`
+	UnavailableTagIDs    []string `json:"unavailable_tag_ids"`
+	TagMembershipVersion string   `json:"tag_membership_version"`
+}
+
+type AgentAutomationsList struct {
+	TotalCount  int               `json:"total_count"`
+	Automations []AgentAutomation `json:"automations"`
+}
+
+func (l *AgentAutomationsList) pageItems() []AgentAutomation { return l.Automations } //nolint:unused // see customRepositoryRoleList.pageItems
+
+type AutomationConfiguration struct {
+	Enabled                    bool `json:"automations_enabled"`
+	CanManage                  bool `json:"can_manage_automations"`
+	AllowReadAccessTriggers    bool `json:"allow_read_access_triggers"`
+	RequireTriggerScopedWrites bool `json:"require_trigger_scoped_writes"`
 }
 
 func (l *AgentVariableList) pageItems() []AgentVariable { return l.Variables } //nolint:unused // see customRepositoryRoleList.pageItems

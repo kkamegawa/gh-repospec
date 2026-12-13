@@ -54,6 +54,7 @@ type CopilotCodeReviewConfig struct {
 	CustomInstructionsEnabled *bool   `json:"customInstructionsEnabled,omitempty" yaml:"customInstructionsEnabled,omitempty"`
 	MCPEnabled                *bool   `json:"mcpEnabled,omitempty" yaml:"mcpEnabled,omitempty"`
 	SeverityFilter            *string `json:"severityFilter,omitempty" yaml:"severityFilter,omitempty"`
+	CrossRepoContextEnabled   *bool   `json:"crossRepoContextEnabled,omitempty" yaml:"crossRepoContextEnabled,omitempty"`
 }
 
 type InteractionLimitConfig struct {
@@ -124,9 +125,10 @@ type BranchProtectionConfig struct {
 }
 
 type RepositoryConfig struct {
-	Owner  string `json:"owner" yaml:"owner"`
-	Name   string `json:"name" yaml:"name"`
-	Create bool   `json:"create" yaml:"create"`
+	Owner         string  `json:"owner" yaml:"owner"`
+	Name          string  `json:"name" yaml:"name"`
+	Create        bool    `json:"create" yaml:"create"`
+	HashAlgorithm *string `json:"hashAlgorithm,omitempty" yaml:"hashAlgorithm,omitempty"`
 	// Description and Homepage are both nil when unmanaged. An undeclared value
 	// must never be treated as "clear the field": import output that does not
 	// manage one of these must not report a change against the repository it
@@ -228,11 +230,24 @@ type ActionsConfig struct {
 	CanApprovePullRequestWorkflows *bool                           `json:"canApprovePullRequestWorkflows,omitempty" yaml:"canApprovePullRequestWorkflows,omitempty"`
 	// ForkPullRequestApproval selects when a fork pull request workflow run
 	// requires manual approval. GitHub rejects this on private repositories.
-	ForkPullRequestApproval string        `json:"forkPullRequestApproval,omitempty" yaml:"forkPullRequestApproval,omitempty"`
-	WorkflowAccessLevel     string        `json:"workflowAccessLevel,omitempty" yaml:"workflowAccessLevel,omitempty"`
-	Variables               []VariableRef `json:"variables,omitempty" yaml:"variables,omitempty"`
-	Secrets                 []SecretRef   `json:"secrets,omitempty" yaml:"secrets,omitempty"`
-	Environments            []Environment `json:"environments,omitempty" yaml:"environments,omitempty"`
+	ForkPullRequestApproval string                `json:"forkPullRequestApproval,omitempty" yaml:"forkPullRequestApproval,omitempty"`
+	WorkflowAccessLevel     string                `json:"workflowAccessLevel,omitempty" yaml:"workflowAccessLevel,omitempty"`
+	Variables               []VariableRef         `json:"variables,omitempty" yaml:"variables,omitempty"`
+	Secrets                 []SecretRef           `json:"secrets,omitempty" yaml:"secrets,omitempty"`
+	Environments            []Environment         `json:"environments,omitempty" yaml:"environments,omitempty"`
+	Policies                []ActionsPolicyConfig `json:"policies,omitempty" yaml:"policies,omitempty"`
+}
+
+type ActionsPolicyConfig struct {
+	Name         string                     `json:"name" yaml:"name"`
+	Enforcement  string                     `json:"enforcement" yaml:"enforcement"`
+	WorkflowPath *ActionsPolicyWorkflowPath `json:"workflowPath,omitempty" yaml:"workflowPath,omitempty"`
+	Rules        []RulesetRule              `json:"rules" yaml:"rules"`
+}
+
+type ActionsPolicyWorkflowPath struct {
+	Include []string `json:"include,omitempty" yaml:"include,omitempty"`
+	Exclude []string `json:"exclude,omitempty" yaml:"exclude,omitempty"`
 }
 
 // OIDCSubjectCustomizationConfig describes the repository-level Actions OIDC
@@ -416,12 +431,23 @@ type FeatureSetting struct {
 }
 
 type AgentsConfig struct {
-	Variables        []VariableRef `json:"variables,omitempty" yaml:"variables,omitempty"`
-	Secrets          []SecretRef   `json:"secrets,omitempty" yaml:"secrets,omitempty"`
-	MCPConfigPath    string        `json:"mcpConfigPath,omitempty" yaml:"mcpConfigPath,omitempty"`
-	InstructionsPath string        `json:"instructionsPath,omitempty" yaml:"instructionsPath,omitempty"`
-	CustomAgentsPath string        `json:"customAgentsPath,omitempty" yaml:"customAgentsPath,omitempty"`
-	SkillsPath       string        `json:"skillsPath,omitempty" yaml:"skillsPath,omitempty"`
+	Variables        []VariableRef         `json:"variables,omitempty" yaml:"variables,omitempty"`
+	Secrets          []SecretRef           `json:"secrets,omitempty" yaml:"secrets,omitempty"`
+	MCPConfigPath    string                `json:"mcpConfigPath,omitempty" yaml:"mcpConfigPath,omitempty"`
+	InstructionsPath string                `json:"instructionsPath,omitempty" yaml:"instructionsPath,omitempty"`
+	CustomAgentsPath string                `json:"customAgentsPath,omitempty" yaml:"customAgentsPath,omitempty"`
+	SkillsPath       string                `json:"skillsPath,omitempty" yaml:"skillsPath,omitempty"`
+	AutomationTags   []AutomationTagConfig `json:"automationTags,omitempty" yaml:"automationTags,omitempty"`
+}
+
+type AutomationTagConfig struct {
+	ID            string   `json:"id,omitempty" yaml:"id,omitempty"`
+	Name          string   `json:"name" yaml:"name"`
+	Description   *string  `json:"description,omitempty" yaml:"description,omitempty"`
+	AutomationIDs []string `json:"automationIds,omitempty" yaml:"automationIds,omitempty"`
+	// MembershipIncomplete marks an imported tag whose AutomationIDs may be
+	// missing members. It is never read from or written to a document.
+	MembershipIncomplete bool `json:"-" yaml:"-"`
 }
 
 type CommandConfig struct {

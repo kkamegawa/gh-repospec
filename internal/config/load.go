@@ -290,6 +290,9 @@ func validateRepository(r RepositoryConfig) error {
 	if !oneOf(r.Visibility, "public", "private") {
 		return errors.New("repository.visibility must be public or private")
 	}
+	if r.HashAlgorithm != nil && !oneOf(*r.HashAlgorithm, "sha1", "sha256") {
+		return errors.New("repository.hashAlgorithm must be sha1 or sha256")
+	}
 	if r.MergeCommitTitle != "" && !oneOf(r.MergeCommitTitle, "MERGE_MESSAGE", "PR_TITLE") {
 		return errors.New("repository.mergeCommitTitle must be MERGE_MESSAGE or PR_TITLE")
 	}
@@ -439,6 +442,16 @@ func validateActions(actions *ActionsConfig) error {
 	if actions == nil {
 		return nil
 	}
+	policyNames := make([]string, 0, len(actions.Policies))
+	for _, policy := range actions.Policies {
+		if err := ValidateActionsPolicy(policy); err != nil {
+			return err
+		}
+		policyNames = append(policyNames, policy.Name)
+	}
+	if err := validateUnique("actions.policies", policyNames); err != nil {
+		return err
+	}
 	if actions.AllowedActions != "" && !oneOf(actions.AllowedActions, "all", "local_only", "selected") {
 		return errors.New("actions.allowedActions must be all, local_only, or selected")
 	}
@@ -576,6 +589,24 @@ func validateAgents(agents *AgentsConfig) error {
 	}
 	if err := validateSecrets("agents.secrets", agents.Secrets); err != nil {
 		return err
+	}
+	identities := map[string]bool{}
+	members := map[string]bool{}
+	for _, tag := range agents.AutomationTags {
+		key := "name:" + tag.Name
+		if tag.ID != "" {
+			key = "id:" + tag.ID
+		}
+		if strings.TrimSpace(tag.Name) == "" || strings.TrimSpace(tag.ID) != tag.ID || identities[key] {
+			return errors.New("agents.automationTags requires nonblank names and unique IDs or unbound names")
+		}
+		identities[key] = true
+		for _, id := range tag.AutomationIDs {
+			if id == "" || strings.TrimSpace(id) != id || members[id] {
+				return errors.New("agents.automationTags requires nonblank automation IDs assigned to only one tag")
+			}
+			members[id] = true
+		}
 	}
 	for field, path := range map[string]string{
 		"agents.mcpConfigPath":    agents.MCPConfigPath,

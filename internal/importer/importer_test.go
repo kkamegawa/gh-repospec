@@ -69,6 +69,10 @@ type fakeReader struct {
 	getAIScanErr              error
 	agentVariables            githubapi.AgentVariableList
 	agentSecrets              githubapi.SecretList
+	agentAutomationTags       githubapi.AgentAutomationTagList
+	agentAutomationTagsErr    error
+	agentAutomations          githubapi.AgentAutomationsList
+	agentAutomationsErr       error
 }
 
 func (f *fakeReader) GetRepository(context.Context, githubapi.Repository) (githubapi.RepositoryInfo, error) {
@@ -195,6 +199,12 @@ func (f *fakeReader) ListAgentVariables(context.Context, githubapi.Repository) (
 }
 func (f *fakeReader) ListAgentSecrets(context.Context, githubapi.Repository) (githubapi.SecretList, error) {
 	return f.agentSecrets, nil
+}
+func (f *fakeReader) ListAgentAutomationTags(context.Context, githubapi.Repository) (githubapi.AgentAutomationTagList, error) {
+	return f.agentAutomationTags, f.agentAutomationTagsErr
+}
+func (f *fakeReader) ListAgentAutomations(context.Context, githubapi.Repository) (githubapi.AgentAutomationsList, error) {
+	return f.agentAutomations, f.agentAutomationsErr
 }
 
 var _ Reader = (*fakeReader)(nil)
@@ -370,10 +380,11 @@ func TestImportMapsCopilotCodeReviewSettingsAndPreservesFalse(t *testing.T) {
 	customInstructions := false
 	mcp := true
 	severity := "low_and_medium"
+	crossRepo := false
 	reader.copilotCodeReview = githubapi.CopilotCodeReviewSettings{
 		ReviewEffort:              githubapi.CopilotReviewEffort{Configured: &reviewEffort, Effective: "max"},
 		AvailableReviewEfforts:    []string{"lite", "balanced", "max"},
-		CustomInstructionsEnabled: &customInstructions, MCPEnabled: &mcp, SeverityFilter: &severity,
+		CustomInstructionsEnabled: &customInstructions, MCPEnabled: &mcp, SeverityFilter: &severity, CrossRepoContextEnabled: &crossRepo,
 	}
 
 	result, err := Import(context.Background(), reader, testRepo())
@@ -381,7 +392,7 @@ func TestImportMapsCopilotCodeReviewSettingsAndPreservesFalse(t *testing.T) {
 		t.Fatal(err)
 	}
 	settings := result.Config.Settings.CopilotCodeReview
-	if settings == nil || settings.ReviewEffort == nil || *settings.ReviewEffort != "max" || settings.CustomInstructionsEnabled == nil || *settings.CustomInstructionsEnabled || settings.MCPEnabled == nil || !*settings.MCPEnabled || settings.SeverityFilter == nil || *settings.SeverityFilter != severity {
+	if settings == nil || settings.ReviewEffort == nil || *settings.ReviewEffort != "max" || settings.CustomInstructionsEnabled == nil || *settings.CustomInstructionsEnabled || settings.MCPEnabled == nil || !*settings.MCPEnabled || settings.SeverityFilter == nil || *settings.SeverityFilter != severity || settings.CrossRepoContextEnabled == nil || *settings.CrossRepoContextEnabled {
 		t.Fatalf("CopilotCodeReview = %#v, want configured value and explicit false preserved", settings)
 	}
 }
@@ -881,6 +892,59 @@ func TestImportOmitsAgentsSectionWhenThereAreNoAgentVariables(t *testing.T) {
 	}
 }
 
+func TestImportAutomationTagsAndMemberships(t *testing.T) {
+	t.Parallel()
+	reader := newFakeReader()
+	reader.agentAutomationTags = githubapi.AgentAutomationTagList{Tags: []githubapi.AgentAutomationTag{{ID: "tag-1", Name: "Release", Description: "Release automations"}}}
+	reader.agentAutomations.Automations = []githubapi.AgentAutomation{{ID: "auto-1", TagIDs: []string{"tag-1"}, UnavailableTagIDs: []string{}, TagMembershipVersion: "v1"}}
+	result, err := Import(context.Background(), reader, testRepo())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Config.Agents == nil || len(result.Config.Agents.AutomationTags) != 1 {
+		t.Fatalf("Agents=%#v", result.Config.Agents)
+	}
+	tag := result.Config.Agents.AutomationTags[0]
+	if tag.ID != "tag-1" || tag.Name != "Release" || len(tag.AutomationIDs) != 1 || tag.AutomationIDs[0] != "auto-1" {
+		t.Fatalf("tag=%#v", tag)
+	}
+}
+
+func TestImportAgentAutomationReadCancellationIsAnError(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		configure func(*fakeReader)
+	}{
+		{
+			name: "tag catalog",
+			configure: func(reader *fakeReader) {
+				reader.agentAutomationTagsErr = errors.New("tag read interrupted")
+			},
+		},
+		{
+			name: "membership",
+			configure: func(reader *fakeReader) {
+				reader.agentAutomationTags = githubapi.AgentAutomationTagList{Tags: []githubapi.AgentAutomationTag{{ID: "tag-1", Name: "Release"}}}
+				reader.agentAutomationsErr = errors.New("membership read interrupted")
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reader := newFakeReader()
+			tc.configure(reader)
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+
+			_, _, err := importAgents(ctx, reader, testRepo())
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("importAgents() error = %v, want context.Canceled", err)
+			}
+		})
+	}
+}
+
 func TestImportSecurityFeatures(t *testing.T) {
 	t.Parallel()
 	reader := newFakeReader()
@@ -1177,4 +1241,30 @@ func hasDiagnostic(diagnostics []Diagnostic, resource string) bool {
 		}
 	}
 	return false
+}
+
+type hashReader struct {
+	*fakeReader
+	err error
+}
+
+func (r hashReader) GetHashAlgorithm(context.Context, githubapi.Repository) (string, error) {
+	return "sha256", r.err
+}
+
+func TestImportRepositoryHashAlgorithm(t *testing.T) {
+	t.Parallel()
+	for _, failure := range []error{nil, os.ErrPermission} {
+		result, err := Import(t.Context(), hashReader{newFakeReader(), failure}, testRepo())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := result.Config.Repository.HashAlgorithm
+		if failure == nil && (got == nil || *got != "sha256") {
+			t.Fatal("missing algorithm")
+		}
+		if failure != nil && (got != nil || !hasDiagnostic(result.Diagnostics, "repository.hashAlgorithm")) {
+			t.Fatal("expected omission and diagnostic")
+		}
+	}
 }

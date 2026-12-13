@@ -18,6 +18,7 @@ type CopilotCodeReviewSettings struct {
 	CustomInstructionsEnabled *bool               `json:"custom_instructions_enabled"`
 	MCPEnabled                *bool               `json:"mcp_enabled"`
 	SeverityFilter            *string             `json:"severity_filter"`
+	CrossRepoContextEnabled   *bool               `json:"cross_repo_context_enabled"`
 }
 
 type CopilotCodeReviewSettingsRequest struct {
@@ -25,6 +26,7 @@ type CopilotCodeReviewSettingsRequest struct {
 	CustomInstructionsEnabled *bool   `json:"custom_instructions_enabled,omitempty"`
 	MCPEnabled                *bool   `json:"mcp_enabled,omitempty"`
 	SeverityFilter            *string `json:"severity_filter,omitempty"`
+	CrossRepoContextEnabled   *bool   `json:"cross_repo_context_enabled,omitempty"`
 }
 
 func (c *Client) GetCopilotCodeReviewSettings(ctx context.Context, repo Repository) (CopilotCodeReviewSettings, error) {

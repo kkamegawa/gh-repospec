@@ -2,6 +2,7 @@ package refresh
 
 import (
 	"reflect"
+	"slices"
 	"sort"
 
 	"github.com/kkamegawa/gh-repospec/internal/config"
@@ -15,10 +16,15 @@ type Plan struct {
 	Scalars     []ScalarChange
 	Collections []CollectionChange
 	Rulesets    *RulesetChange
+	Policies    *SequenceChange[config.ActionsPolicyConfig]
+	Tags        *SequenceChange[config.AutomationTagConfig]
 }
 
 // Changed reports whether applying the plan would change anything at all.
 func (p Plan) Changed() bool {
+	if p.Policies != nil || p.Tags != nil {
+		return true
+	}
 	if len(p.Scalars) > 0 {
 		return true
 	}
@@ -116,6 +122,9 @@ func computePlan(current, desired *config.Config) Plan {
 	plan.Scalars = append(plan.Scalars, repositoryScalarChanges(current.Repository, desired.Repository)...)
 	if current.Actions != nil && desired.Actions != nil {
 		plan.Scalars = append(plan.Scalars, actionsScalarChanges(current.Actions, desired.Actions)...)
+		plan.Policies = mergeSequence(current.Actions.Policies, desired.Actions.Policies,
+			func(a, b config.ActionsPolicyConfig) bool { return a.Name == b.Name },
+			func(p config.ActionsPolicyConfig) string { return p.Name })
 	}
 	if current.Security != nil && desired.Security != nil {
 		plan.Scalars = append(plan.Scalars, securityScalarChanges(current.Security, desired.Security)...)
@@ -142,11 +151,51 @@ func computePlan(current, desired *config.Config) Plan {
 		}
 	}
 	if current.Agents != nil && desired.Agents != nil {
+		matchTag := func(a, b config.AutomationTagConfig) bool {
+			if a.ID != "" {
+				return a.ID == b.ID
+			}
+			return a.Name == b.Name
+		}
+		// A partial membership read must not drop declared automation IDs.
+		live := keepDeclaredMemberships(current.Agents.AutomationTags, desired.Agents.AutomationTags, matchTag)
+		plan.Tags = mergeSequence(current.Agents.AutomationTags, live, matchTag,
+			func(t config.AutomationTagConfig) string {
+				if t.ID != "" {
+					return t.ID
+				}
+				return t.Name
+			})
 		if current.Agents.Variables != nil {
 			plan.Collections = append(plan.Collections, variableCollectionChange("agents.variables", current.Agents.Variables, desired.Agents.Variables))
 		}
 	}
 	return plan
+}
+
+// keepDeclaredMemberships returns live with the declared automation IDs
+// restored on tags whose membership read was incomplete. An automation the file
+// already assigns is not added to another such tag, because one automation
+// belongs to only one tag.
+func keepDeclaredMemberships(declared, live []config.AutomationTagConfig, match func(a, b config.AutomationTagConfig) bool) []config.AutomationTagConfig {
+	claimed := map[string]bool{}
+	for _, tag := range declared {
+		for _, id := range tag.AutomationIDs {
+			claimed[id] = true
+		}
+	}
+	result := slices.Clone(live)
+	for i := range result {
+		if !result[i].MembershipIncomplete {
+			continue
+		}
+		if at := slices.IndexFunc(declared, func(tag config.AutomationTagConfig) bool { return match(tag, result[i]) }); at >= 0 {
+			result[i].AutomationIDs = declared[at].AutomationIDs
+			continue
+		}
+		result[i].AutomationIDs = slices.DeleteFunc(slices.Clone(result[i].AutomationIDs), func(id string) bool { return claimed[id] })
+	}
+	return result
 }
 
 func copilotCodeReviewScalarChanges(current, desired *config.CopilotCodeReviewConfig) []ScalarChange {
@@ -163,6 +212,9 @@ func copilotCodeReviewScalarChanges(current, desired *config.CopilotCodeReviewCo
 	if current.SeverityFilter != nil && desired.SeverityFilter != nil && *current.SeverityFilter != *desired.SeverityFilter {
 		changes = append(changes, ScalarChange{Path: "settings.copilotCodeReview.severityFilter", Value: stringValue(*desired.SeverityFilter)})
 	}
+	if current.CrossRepoContextEnabled != nil && desired.CrossRepoContextEnabled != nil && *current.CrossRepoContextEnabled != *desired.CrossRepoContextEnabled {
+		changes = append(changes, ScalarChange{Path: "settings.copilotCodeReview.crossRepoContextEnabled", Value: boolValue(*desired.CrossRepoContextEnabled)})
+	}
 	return changes
 }
 
@@ -177,6 +229,9 @@ func repositoryScalarChanges(current, desired config.RepositoryConfig) []ScalarC
 	}
 	if current.Homepage != nil && desired.Homepage != nil && *current.Homepage != *desired.Homepage {
 		add("repository.homepage", stringValue(*desired.Homepage))
+	}
+	if current.HashAlgorithm != nil && desired.HashAlgorithm != nil && *current.HashAlgorithm != *desired.HashAlgorithm {
+		add("repository.hashAlgorithm", stringValue(*desired.HashAlgorithm))
 	}
 	if current.Visibility != "" && current.Visibility != desired.Visibility && desired.Visibility != "" {
 		add("repository.visibility", stringValue(desired.Visibility))

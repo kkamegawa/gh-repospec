@@ -14,6 +14,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/kkamegawa/gh-repospec/internal/config"
 	"github.com/kkamegawa/gh-repospec/internal/githubapi"
@@ -167,6 +168,8 @@ type Options struct {
 // Engine owns no mutable configuration and may be reused for repeated plans.
 type Engine struct {
 	service Service
+	// alertPollDelay is the first wait between Dependabot alert status checks.
+	alertPollDelay time.Duration
 }
 
 // ContentService is implemented by the concrete GitHub client for file commits
@@ -225,7 +228,7 @@ func New(service Service) (*Engine, error) {
 	if service == nil {
 		return nil, errors.New("GitHub service is required")
 	}
-	return &Engine{service: service}, nil
+	return &Engine{service: service, alertPollDelay: 250 * time.Millisecond}, nil
 }
 
 // Build calculates a complete change report without modifying GitHub.
@@ -259,16 +262,36 @@ func (e *Engine) build(ctx context.Context, cfg *config.Config, options Options)
 		}
 		resolver := newRulesetBypassResolver(ctx, e.service, repository, githubapi.RepositoryInfo{}, false, cfg.Rulesets)
 		plan.Changes = append(plan.Changes, Change{Stage: StageRepository, Resource: "repository", State: ChangeCreate, Summary: "create repository"})
+		if algorithm := cfg.Repository.HashAlgorithm; algorithm != nil {
+			plan.Changes = append(plan.Changes, Change{Stage: StageRepository, Resource: "repository.hashAlgorithm", State: ChangeCreate, Summary: *algorithm})
+		}
 		appendDeferredChanges(ctx, e.service, &plan, cfg, repository, resolver)
+		planPolicies(ctx, e.service, &plan, cfg)
 		return finalize(plan), resolver, nil
 	}
 	plan.Exists = true
 	resolver := newRulesetBypassResolver(ctx, e.service, repository, info, true, cfg.Rulesets)
 	appendRepositoryChanges(&plan, cfg.Repository, info)
+	if algorithm := cfg.Repository.HashAlgorithm; algorithm != nil {
+		change := Change{Stage: StageRepository, Resource: "repository.hashAlgorithm", State: ChangeBlocked, Summary: "cannot verify repository hash algorithm"}
+		if reader, ok := e.service.(githubapi.HashAlgorithmReader); ok {
+			actual, readErr := reader.GetHashAlgorithm(ctx, repository)
+			switch {
+			case readErr != nil:
+				change.Summary = fmt.Sprintf("cannot verify repository hash algorithm: %v", readErr)
+			case actual != *algorithm:
+				change.Summary = fmt.Sprintf("repository uses %s, cannot change to %s after creation", actual, *algorithm)
+			default:
+				change.State, change.Summary = ChangeNoop, actual
+			}
+		}
+		plan.Changes = append(plan.Changes, change)
+	}
 	appendReleaseImmutabilityChanges(ctx, e.service, &plan, cfg.Repository, repository)
 	appendLabelChanges(ctx, e.service, &plan, cfg.Labels, repository)
 	appendMilestoneChanges(ctx, e.service, &plan, cfg.Milestones, repository)
 	appendActionsChanges(ctx, e.service, &plan, cfg.Actions, repository, cfg.Repository, info)
+	planPolicies(ctx, e.service, &plan, cfg)
 	appendRulesetChanges(ctx, e.service, &plan, cfg.Rulesets, repository, resolver)
 	appendSecurityChanges(ctx, e.service, &plan, cfg.Security, repository, info, true)
 	appendRepositorySettingsChanges(ctx, e.service, &plan, cfg.Settings, repository, true, info.DefaultBranch == "")
@@ -293,6 +316,9 @@ func (e *Engine) Apply(ctx context.Context, cfg *config.Config, options Options)
 	repository := plan.Repository
 	info, err := e.service.GetRepository(ctx, repository)
 	created := false
+	if err == nil && !plan.Exists && cfg.Repository.HashAlgorithm != nil {
+		return plan, errors.New("repository appeared after planning; rerun apply to verify its hash algorithm")
+	}
 	if err != nil && !githubapi.IsNotFound(err) {
 		return plan, fmt.Errorf("get repository %s before apply: %w", repository, err)
 	}
@@ -392,6 +418,19 @@ func (e *Engine) Apply(ctx context.Context, cfg *config.Config, options Options)
 	if err := e.applyRulesets(ctx, repository, cfg.Rulesets, resolver); err != nil {
 		return plan, err
 	}
+	// Policies and automation tags depend on features a new repository may not
+	// offer, which planning cannot check before the repository exists. They run
+	// after the protections so that such a failure does not leave those unset.
+	var tags []config.AutomationTagConfig
+	if cfg.Agents != nil {
+		tags = cfg.Agents.AutomationTags
+	}
+	if err := errors.Join(
+		reconcilePolicies(ctx, e.service, repository, cfg.Actions, nil),
+		reconcileTags(ctx, e.service, repository, tags, nil),
+	); err != nil {
+		return plan, err
+	}
 	// Archiving runs last of all, after every other change, because it makes
 	// the repository read-only.
 	if cfg.Repository.Archived != nil && *cfg.Repository.Archived && !info.Archived {
@@ -415,6 +454,7 @@ func createRequest(desired config.RepositoryConfig, repository githubapi.Reposit
 		Description:         description,
 		Private:             &private,
 		Visibility:          desired.Visibility,
+		HashAlgorithm:       desired.HashAlgorithm,
 		AutoInit:            true,
 		AllowMergeCommit:    desired.AllowMergeCommit,
 		AllowSquashMerge:    desired.AllowSquashMerge,
@@ -1427,10 +1467,34 @@ func (e *Engine) applyRemainingSecurity(ctx context.Context, repository githubap
 	if desired == nil {
 		return nil
 	}
+	alertsConfirmed := true
+	// unconfirmed holds why an accepted alert restore could not be confirmed.
+	// A polling timeout is left to the dependent update to report, because the
+	// alert write itself succeeded. A status read error also counts against
+	// dependabotAlerts.
+	var unconfirmed error
 	if desired.DependabotAlerts != nil {
-		if err := e.service.SetVulnerabilityAlerts(ctx, repository, desired.DependabotAlerts.Enabled); err != nil {
+		alertsErr := e.service.SetVulnerabilityAlerts(ctx, repository, desired.DependabotAlerts.Enabled)
+		if errors.Is(alertsErr, githubapi.ErrVulnerabilityAlertsAccepted) {
+			alertsErr = nil
+			if desired.DependabotSecurityUpdates != nil && desired.DependabotSecurityUpdates.Enabled {
+				alertsErr = waitForDependabotAlerts(ctx, e.service, repository, e.alertPollDelay)
+				unconfirmed = alertsErr
+				alertsConfirmed = unconfirmed == nil
+				if errors.Is(alertsErr, errAlertsUnconfirmed) {
+					alertsErr = nil
+				}
+			}
+		}
+		if errors.Is(alertsErr, context.Canceled) || errors.Is(alertsErr, context.DeadlineExceeded) {
+			return fmt.Errorf("set Dependabot alerts for %s: %w", repository, alertsErr)
+		}
+		if desired.DependabotAlerts.Enabled && alertsErr != nil {
+			alertsConfirmed = false
+		}
+		if alertsErr != nil {
 			if !desired.DependabotAlerts.Optional {
-				return fmt.Errorf("set Dependabot alerts for %s: %w", repository, err)
+				return fmt.Errorf("set Dependabot alerts for %s: %w", repository, alertsErr)
 			}
 		}
 	}
@@ -1439,8 +1503,14 @@ func (e *Engine) applyRemainingSecurity(ctx context.Context, repository githubap
 		// satisfied; re-checking here means a stale plan can never reach a
 		// write GitHub is known to reject.
 		alertsEnabled, alertsKnown := effectiveDependabotAlertsEnabled(ctx, e.service, repository, true, desired)
+		if desired.DependabotAlerts != nil && desired.DependabotAlerts.Enabled && !alertsConfirmed {
+			alertsEnabled, alertsKnown = false, true
+		}
 		if !alertsKnown || !alertsEnabled {
 			if !desired.DependabotSecurityUpdates.Optional {
+				if unconfirmed != nil {
+					return fmt.Errorf("set Dependabot security updates for %s: requires security.dependabotAlerts to be enabled: %w", repository, unconfirmed)
+				}
 				return fmt.Errorf("set Dependabot security updates for %s: requires security.dependabotAlerts to be enabled", repository)
 			}
 		} else if err := e.service.SetAutomatedSecurityFixes(ctx, repository, desired.DependabotSecurityUpdates.Enabled); err != nil {
@@ -1478,6 +1548,38 @@ func (e *Engine) applyRemainingSecurity(ctx context.Context, repository githubap
 	}
 	return nil
 }
+
+// waitForDependabotAlerts polls with a doubling delay capped at 16 times the
+// first one: with the default delay the last check is after about 16 seconds.
+func waitForDependabotAlerts(ctx context.Context, service Service, repository githubapi.Repository, delay time.Duration) error {
+	const attempts = 8
+	maxDelay := 16 * delay
+	for attempt := 0; attempt < attempts; attempt++ {
+		enabled, err := service.GetVulnerabilityAlertsEnabled(ctx, repository)
+		if err != nil {
+			return fmt.Errorf("confirm Dependabot alert restoration: %w", err)
+		}
+		if enabled {
+			return nil
+		}
+		if attempt+1 == attempts {
+			break
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+		delay = min(2*delay, maxDelay)
+	}
+	return errAlertsUnconfirmed
+}
+
+// errAlertsUnconfirmed reports that every status check succeeded but alerts
+// were still not enabled when polling ended.
+var errAlertsUnconfirmed = errors.New("timed out waiting for Dependabot alerts to be enabled")
 
 // applyCodeQLDefaultSetup writes a declared CodeQL default setup state unless
 // it already holds. writeFailed reports an optional write that failed in this
@@ -2707,6 +2809,9 @@ func appendAgentChanges(ctx context.Context, service Service, plan *Plan, desire
 	if desired == nil {
 		return
 	}
+	if err := reconcileTags(ctx, service, repository, desired.AutomationTags, plan); err != nil {
+		plan.Changes = append(plan.Changes, Change{Stage: StageAutomation, Resource: "agents.automationTags", State: ChangeBlocked, Summary: err.Error()})
+	}
 	actual, err := service.ListAgentVariables(ctx, repository)
 	if err != nil {
 		if len(desired.Variables) > 0 {
@@ -2802,6 +2907,13 @@ func appendDeferredChanges(ctx context.Context, service Service, plan *Plan, cfg
 		appendBypassActorChanges(ctx, plan, ruleset, resolver, ChangeCreate, "after repository creation")
 	}
 	if cfg.Agents != nil {
+		for _, tag := range cfg.Agents.AutomationTags {
+			state := ChangeCreate
+			if tag.ID != "" || len(tag.AutomationIDs) > 0 {
+				state = ChangeBlocked
+			}
+			plan.Changes = append(plan.Changes, Change{Stage: StageAutomation, Resource: "agents.automationTags." + tag.Name, State: state, Summary: "only new tags without memberships can be created on a new repository"})
+		}
 		for _, variable := range cfg.Agents.Variables {
 			plan.Changes = append(plan.Changes, Change{Stage: StageAutomation, Resource: "agents.variable." + variable.Name, State: ChangeCreate, Summary: "create after repository creation"})
 		}

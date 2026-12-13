@@ -64,15 +64,16 @@ func TestApplyYAMLUpdatesNestedActionsSelectedActionsField(t *testing.T) {
 
 func TestApplyYAMLUpdatesDeclaredCopilotCodeReviewFields(t *testing.T) {
 	t.Parallel()
-	src := "settings:\n  copilotCodeReview:\n    reviewEffort: balanced # preserve this comment\n    mcpEnabled: true\n"
+	src := "settings:\n  copilotCodeReview:\n    reviewEffort: balanced # preserve this comment\n    mcpEnabled: true\n    crossRepoContextEnabled: true\n"
 	out, err := ApplyYAML([]byte(src), Plan{Scalars: []ScalarChange{
 		{Path: "settings.copilotCodeReview.reviewEffort", Value: stringValue("max")},
 		{Path: "settings.copilotCodeReview.mcpEnabled", Value: boolValue(false)},
+		{Path: "settings.copilotCodeReview.crossRepoContextEnabled", Value: boolValue(false)},
 	}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "settings:\n  copilotCodeReview:\n    reviewEffort: max # preserve this comment\n    mcpEnabled: false\n"
+	want := "settings:\n  copilotCodeReview:\n    reviewEffort: max # preserve this comment\n    mcpEnabled: false\n    crossRepoContextEnabled: false\n"
 	if string(out) != want {
 		t.Fatalf("out = %q, want %q", out, want)
 	}
