@@ -66,6 +66,32 @@ func mergeSequence[T any](current, live []T, match func(T, T) bool, key func(T) 
 	return &change
 }
 
+// entryContentEnd returns where the block sequence entry starting at start
+// (its dash) really ends. The span reaches up to the next entry or key, so it
+// also covers blank lines and comments that describe what follows. A comment
+// indented deeper than the dash still belongs to the entry.
+func entryContentEnd(source []byte, start, end int) int {
+	dashColumn := start - (bytes.LastIndexByte(source[:start], '\n') + 1)
+	end = trimTrailingBlank(source, start, end)
+	for end > start {
+		lineEnd := end
+		if source[lineEnd-1] == '\n' {
+			lineEnd--
+		}
+		lineStart := bytes.LastIndexByte(source[:lineEnd], '\n') + 1
+		if lineStart <= start {
+			break
+		}
+		line := source[lineStart:lineEnd]
+		text := bytes.TrimLeft(line, " \t")
+		if len(text) > 0 && (text[0] != '#' || len(line)-len(text) > dashColumn) {
+			break
+		}
+		end = lineStart
+	}
+	return end
+}
+
 func sequenceEdits[T any](source []byte, top []fieldSpan, parent, key string, change *SequenceChange[T]) ([]replacement, error) {
 	section, ok := findField(top, parent)
 	if !ok {
@@ -95,7 +121,7 @@ func sequenceEdits[T any](source []byte, top []fieldSpan, parent, key string, ch
 		if err != nil {
 			return nil, err
 		}
-		edits = append(edits, replacement{Start: span.start, End: trimTrailingBlank(source, span.start, span.end), Text: []byte(strings.TrimPrefix(block, indent))})
+		edits = append(edits, replacement{Start: span.start, End: entryContentEnd(source, span.start, span.end), Text: []byte(strings.TrimPrefix(block, indent))})
 	}
 	var extra strings.Builder
 	for _, entry := range change.Entries[change.original:] {
@@ -113,7 +139,8 @@ func sequenceEdits[T any](source []byte, top []fieldSpan, parent, key string, ch
 			}
 			edits = append(edits, replacement{Start: start, End: end, Text: []byte("\n" + strings.TrimSuffix(extra.String(), "\n"))})
 		} else {
-			at := trimTrailingBlank(source, field.keyStart, spans[len(spans)-1].end)
+			last := spans[len(spans)-1]
+			at := entryContentEnd(source, last.start, last.end)
 			text := extra.String()
 			if at > 0 && source[at-1] != '\n' {
 				text = "\n" + text
