@@ -212,15 +212,17 @@ public repositoryでしか提供しないため、private repositoryでは無効
 
 適用順は、リポジトリ作成またはvisibility、secret scanningとpush protection、ファイル、
 default branch、labelとmilestoneを含むrepositoryとActions設定、secretとvariable、
-残りのsecurity設定、rulesetです。bypass actorの識別子はrulesetの段階より前に解決するため、
-解決できない名前は`apply`の途中で失敗せず`plan`が報告します。初期コミットを妨げないよう
-rulesetは最後に適用します。全体はトランザクションでは
-ありません。部分失敗はレポートし、後続のapplyで要求状態へ収束させます。
+残りのsecurity設定、ruleset、Actionsポリシーと自動化タグです。bypass actorの識別子は
+rulesetの段階より前に解決するため、解決できない名前は`apply`の途中で失敗せず`plan`が
+報告します。rulesetは初期コミットを妨げないようファイルの段階より後に適用します。
+Actionsポリシーと自動化タグは、未作成のリポジトリでは`plan`が利用可否を確認できないため、
+保護設定の後に適用します。全体はトランザクションではありません。部分失敗はレポートし、
+後続のapplyで要求状態へ収束させます。
 
 `repository.archived`はこの適用順の外側にあります。GitHubはアーカイブ済み
 リポジトリへの書き込みを拒否するためです。`archived: false`（解除）は他の
 すべての変更より前に最初に適用し、残りの`apply`が書き込み可能なリポジトリに
-対して実行できるようにします。`archived: true`（アーカイブ）はrulesetより
+対して実行できるようにします。`archived: true`（アーカイブ）は他のすべての段階より
 後、全体の最後に適用し、アーカイブが同じ実行内の他の変更を妨げないようにします。
 
 ## import

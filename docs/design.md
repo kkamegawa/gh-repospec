@@ -252,16 +252,19 @@ always stop the run.
 Apply order is: repository creation or visibility; secret scanning and push
 protection; files; default branch; repository and Actions settings, including
 labels and milestones; secrets and variables; remaining security settings;
-rulesets. Bypass actor identities are resolved before the ruleset stage runs,
-so a name that cannot be resolved is reported by `plan` instead of failing
-midway through `apply`. Rulesets are last so they do not block the initial
-commit. The process is not transactional. A partial failure is reported and a
-later apply converges the requested state.
+rulesets; Actions policies and automation tags. Bypass actor identities are
+resolved before the ruleset stage runs, so a name that cannot be resolved is
+reported by `plan` instead of failing midway through `apply`. Rulesets follow
+the file stage so they do not block the initial commit. Actions policies and
+automation tags follow the protections because `plan` cannot check their
+availability on a repository that does not exist yet. The process is not
+transactional. A partial failure is reported and a later apply converges the
+requested state.
 
 `repository.archived` sits outside that ordering because GitHub rejects writes
 to an archived repository. `archived: false` is applied first, before any
 other change, so the rest of `apply` can run against a writable repository.
-`archived: true` is applied last of all, after rulesets, so archiving never
+`archived: true` is applied last of all, after every other stage, so archiving never
 blocks a change this run was also supposed to make.
 
 ## import
