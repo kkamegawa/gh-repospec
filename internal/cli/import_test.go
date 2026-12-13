@@ -218,13 +218,15 @@ func TestPrintRefreshPlanListsEveryChangeKind(t *testing.T) {
 			Added:      []refresh.EntryAddition{{Key: "enhancement"}},
 			NotApplied: []string{"stale"},
 		}},
+		Policies: &refresh.SequenceChange[config.ActionsPolicyConfig]{UpdatedKeys: []string{"lock"}, AddedKeys: []string{"audit"}},
+		Tags:     &refresh.SequenceChange[config.AutomationTagConfig]{UpdatedKeys: []string{"tag-1"}, AddedKeys: []string{"new"}},
 	}
 	var out bytes.Buffer
 	if err := printRefreshPlan(&out, plan); err != nil {
 		t.Fatal(err)
 	}
 	got := out.String()
-	for _, want := range []string{"UPDATE repository.description", "UPDATE labels[bug]", "ADD labels[enhancement]", "NOT APPLIED labels[stale]"} {
+	for _, want := range []string{"UPDATE repository.description", "UPDATE labels[bug]", "ADD labels[enhancement]", "NOT APPLIED labels[stale]", "UPDATE actions.policies[lock]", "ADD actions.policies[audit]", "UPDATE agents.automationTags[tag-1]", "ADD agents.automationTags[new]"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("output = %q, want it to contain %q", got, want)
 		}

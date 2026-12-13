@@ -1,9 +1,10 @@
 package planner
 
 import (
+	"testing"
+
 	"github.com/kkamegawa/gh-repospec/internal/config"
 	"github.com/kkamegawa/gh-repospec/internal/githubapi"
-	"testing"
 )
 
 func TestAutomationTagIdentityAndMembership(t *testing.T) {

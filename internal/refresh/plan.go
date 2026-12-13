@@ -15,10 +15,15 @@ type Plan struct {
 	Scalars     []ScalarChange
 	Collections []CollectionChange
 	Rulesets    *RulesetChange
+	Policies    *SequenceChange[config.ActionsPolicyConfig]
+	Tags        *SequenceChange[config.AutomationTagConfig]
 }
 
 // Changed reports whether applying the plan would change anything at all.
 func (p Plan) Changed() bool {
+	if p.Policies != nil || p.Tags != nil {
+		return true
+	}
 	if len(p.Scalars) > 0 {
 		return true
 	}
@@ -116,6 +121,9 @@ func computePlan(current, desired *config.Config) Plan {
 	plan.Scalars = append(plan.Scalars, repositoryScalarChanges(current.Repository, desired.Repository)...)
 	if current.Actions != nil && desired.Actions != nil {
 		plan.Scalars = append(plan.Scalars, actionsScalarChanges(current.Actions, desired.Actions)...)
+		plan.Policies = mergeSequence(current.Actions.Policies, desired.Actions.Policies,
+			func(a, b config.ActionsPolicyConfig) bool { return a.Name == b.Name },
+			func(p config.ActionsPolicyConfig) string { return p.Name })
 	}
 	if current.Security != nil && desired.Security != nil {
 		plan.Scalars = append(plan.Scalars, securityScalarChanges(current.Security, desired.Security)...)
@@ -142,6 +150,19 @@ func computePlan(current, desired *config.Config) Plan {
 		}
 	}
 	if current.Agents != nil && desired.Agents != nil {
+		plan.Tags = mergeSequence(current.Agents.AutomationTags, desired.Agents.AutomationTags,
+			func(a, b config.AutomationTagConfig) bool {
+				if a.ID != "" {
+					return a.ID == b.ID
+				}
+				return a.Name == b.Name
+			},
+			func(t config.AutomationTagConfig) string {
+				if t.ID != "" {
+					return t.ID
+				}
+				return t.Name
+			})
 		if current.Agents.Variables != nil {
 			plan.Collections = append(plan.Collections, variableCollectionChange("agents.variables", current.Agents.Variables, desired.Agents.Variables))
 		}

@@ -71,12 +71,3 @@ func importAgents(ctx context.Context, reader Reader, repository githubapi.Repos
 	}
 	return cfg, diagnostics, nil
 }
-
-func containsTagID(ids []string, id string) bool {
-	for _, candidate := range ids {
-		if candidate == id {
-			return true
-		}
-	}
-	return false
-}

@@ -234,7 +234,7 @@ func (c *Client) ListActionsPolicies(ctx context.Context, repo Repository) ([]Ac
 	}
 	for i := range items {
 		if items[i].ID <= 0 {
-			return nil, fmt.Errorf("Actions policy %q has no valid ID", items[i].Name)
+			return nil, fmt.Errorf("repository Actions policy %q has no valid ID", items[i].Name)
 		}
 		detail, err := c.GetActionsPolicy(ctx, repo, items[i].ID)
 		if err != nil {
@@ -244,7 +244,7 @@ func (c *Client) ListActionsPolicies(ctx context.Context, repo Repository) ([]Ac
 			detail.Rules = items[i].Rules
 		}
 		if detail.Name == "" || len(detail.Rules) == 0 {
-			return nil, fmt.Errorf("Actions policy %d returned incomplete details", items[i].ID)
+			return nil, fmt.Errorf("repository Actions policy %d returned incomplete details", items[i].ID)
 		}
 		if detail.SourceType == "" {
 			detail.SourceType = items[i].SourceType
@@ -256,7 +256,7 @@ func (c *Client) ListActionsPolicies(ctx context.Context, repo Repository) ([]Ac
 
 func (c *Client) GetActionsPolicy(ctx context.Context, repo Repository, id int64) (ActionsPolicy, error) {
 	if id <= 0 {
-		return ActionsPolicy{}, fmt.Errorf("Actions policy ID must be positive")
+		return ActionsPolicy{}, fmt.Errorf("repository Actions policy ID must be positive")
 	}
 	var result ActionsPolicy
 	err := c.do(ctx, http.MethodGet, repoPath(repo)+"/actions/policies/"+strconv.FormatInt(id, 10), nil, &result)
@@ -271,7 +271,7 @@ func (c *Client) CreateActionsPolicy(ctx context.Context, repo Repository, polic
 
 func (c *Client) UpdateActionsPolicy(ctx context.Context, repo Repository, id int64, policy ActionsPolicy) (ActionsPolicy, error) {
 	if id <= 0 {
-		return ActionsPolicy{}, fmt.Errorf("Actions policy ID must be positive")
+		return ActionsPolicy{}, fmt.Errorf("repository Actions policy ID must be positive")
 	}
 	var result ActionsPolicy
 	err := c.do(ctx, http.MethodPut, repoPath(repo)+"/actions/policies/"+strconv.FormatInt(id, 10), policy, &result)

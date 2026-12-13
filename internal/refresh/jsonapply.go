@@ -27,6 +27,12 @@ func ApplyJSON(current *config.Config, plan Plan) ([]byte, error) {
 	if plan.Rulesets != nil {
 		updated.Rulesets = applyRulesetChange(updated.Rulesets, plan.Rulesets)
 	}
+	if plan.Policies != nil {
+		updated.Actions.Policies = plan.Policies.Entries
+	}
+	if plan.Tags != nil {
+		updated.Agents.AutomationTags = plan.Tags.Entries
+	}
 	data, err := json.MarshalIndent(updated, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("render refreshed JSON: %w", err)

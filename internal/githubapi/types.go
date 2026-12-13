@@ -252,7 +252,7 @@ type actionsPolicyList struct {
 	Policies []ActionsPolicy `json:"policies"`
 }
 
-func (l *actionsPolicyList) pageItems() []ActionsPolicy { return l.Policies }
+func (l *actionsPolicyList) pageItems() []ActionsPolicy { return l.Policies } //nolint:unused // see customRepositoryRoleList.pageItems
 
 // BypassActor is one rulesets API bypass_actors entry. Unlike rules and
 // conditions its shape is fixed by the API, so it is typed rather than a raw
@@ -639,7 +639,7 @@ type AgentAutomationTagList struct {
 	Tags       []AgentAutomationTag `json:"tags"`
 }
 
-func (l *AgentAutomationTagList) pageItems() []AgentAutomationTag { return l.Tags }
+func (l *AgentAutomationTagList) pageItems() []AgentAutomationTag { return l.Tags } //nolint:unused // see customRepositoryRoleList.pageItems
 
 type AgentAutomationMembership struct {
 	AutomationID      string   `json:"automation_id"`
@@ -659,7 +659,7 @@ type AgentAutomationsList struct {
 	Automations []AgentAutomation `json:"automations"`
 }
 
-func (l *AgentAutomationsList) pageItems() []AgentAutomation { return l.Automations }
+func (l *AgentAutomationsList) pageItems() []AgentAutomation { return l.Automations } //nolint:unused // see customRepositoryRoleList.pageItems
 
 type AutomationConfiguration struct {
 	Enabled                    bool `json:"automations_enabled"`

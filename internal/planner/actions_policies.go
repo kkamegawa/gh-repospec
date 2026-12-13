@@ -26,7 +26,7 @@ func reconcilePolicies(ctx context.Context, service Service, repo githubapi.Repo
 	}
 	api, ok := service.(policyService)
 	if !ok {
-		return fmt.Errorf("Actions policies API unavailable")
+		return fmt.Errorf("repository Actions policies API unavailable")
 	}
 	var live []githubapi.ActionsPolicy
 	if plan == nil || plan.Exists {
@@ -50,7 +50,7 @@ func reconcilePolicies(ctx context.Context, service Service, repo githubapi.Repo
 		}
 		payload, changed, err := actionpolicy.Merge(desired, current)
 		if err != nil {
-			return fmt.Errorf("Actions policy %q: %w", desired.Name, err)
+			return fmt.Errorf("repository Actions policy %q: %w", desired.Name, err)
 		}
 		state := ChangeCreate
 		var id int64
