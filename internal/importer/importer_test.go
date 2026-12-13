@@ -70,7 +70,9 @@ type fakeReader struct {
 	agentVariables            githubapi.AgentVariableList
 	agentSecrets              githubapi.SecretList
 	agentAutomationTags       githubapi.AgentAutomationTagList
+	agentAutomationTagsErr    error
 	agentAutomations          githubapi.AgentAutomationsList
+	agentAutomationsErr       error
 }
 
 func (f *fakeReader) GetRepository(context.Context, githubapi.Repository) (githubapi.RepositoryInfo, error) {
@@ -199,10 +201,10 @@ func (f *fakeReader) ListAgentSecrets(context.Context, githubapi.Repository) (gi
 	return f.agentSecrets, nil
 }
 func (f *fakeReader) ListAgentAutomationTags(context.Context, githubapi.Repository) (githubapi.AgentAutomationTagList, error) {
-	return f.agentAutomationTags, nil
+	return f.agentAutomationTags, f.agentAutomationTagsErr
 }
 func (f *fakeReader) ListAgentAutomations(context.Context, githubapi.Repository) (githubapi.AgentAutomationsList, error) {
-	return f.agentAutomations, nil
+	return f.agentAutomations, f.agentAutomationsErr
 }
 
 var _ Reader = (*fakeReader)(nil)
@@ -905,6 +907,41 @@ func TestImportAutomationTagsAndMemberships(t *testing.T) {
 	tag := result.Config.Agents.AutomationTags[0]
 	if tag.ID != "tag-1" || tag.Name != "Release" || len(tag.AutomationIDs) != 1 || tag.AutomationIDs[0] != "auto-1" {
 		t.Fatalf("tag=%#v", tag)
+	}
+}
+
+func TestImportAgentAutomationReadCancellationIsAnError(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		configure func(*fakeReader)
+	}{
+		{
+			name: "tag catalog",
+			configure: func(reader *fakeReader) {
+				reader.agentAutomationTagsErr = errors.New("tag read interrupted")
+			},
+		},
+		{
+			name: "membership",
+			configure: func(reader *fakeReader) {
+				reader.agentAutomationTags = githubapi.AgentAutomationTagList{Tags: []githubapi.AgentAutomationTag{{ID: "tag-1", Name: "Release"}}}
+				reader.agentAutomationsErr = errors.New("membership read interrupted")
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reader := newFakeReader()
+			tc.configure(reader)
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+
+			_, _, err := importAgents(ctx, reader, testRepo())
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("importAgents() error = %v, want context.Canceled", err)
+			}
+		})
 	}
 }
 

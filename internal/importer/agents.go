@@ -38,6 +38,9 @@ func importAgents(ctx context.Context, reader Reader, repository githubapi.Repos
 	if tagErr == nil && len(tags.Tags) > 0 {
 		automations, automationErr := reader.ListAgentAutomations(ctx, repository)
 		if automationErr != nil {
+			if err := ctx.Err(); err != nil {
+				return nil, nil, err
+			}
 			diagnostics = append(diagnostics, Diagnostic{Resource: "agents.automationTags", Message: "automation membership could not be read; tags omitted"})
 		} else {
 			membershipIncomplete := false
@@ -63,6 +66,9 @@ func importAgents(ctx context.Context, reader Reader, repository githubapi.Repos
 			}
 		}
 	} else if tagErr != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, err
+		}
 		diagnostics = append(diagnostics, Diagnostic{Resource: "agents.automationTags", Message: "tag catalog could not be read; tags omitted"})
 	}
 

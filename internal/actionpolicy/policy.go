@@ -68,7 +68,7 @@ func decodeStrict(value, target any) error {
 	return dec.Decode(target)
 }
 
-// Merge builds a write payload without identity or inherited fields.
+// Merge builds an update payload while retaining existing fields omitted by the desired configuration.
 func Merge(desired config.ActionsPolicyConfig, existing *githubapi.ActionsPolicy) (githubapi.ActionsPolicy, bool, error) {
 	out := githubapi.ActionsPolicy{Name: desired.Name, Enforcement: desired.Enforcement}
 	changed := existing == nil
@@ -86,6 +86,8 @@ func Merge(desired config.ActionsPolicyConfig, existing *githubapi.ActionsPolicy
 	}
 	if w := desired.WorkflowPath; w != nil {
 		out.Conditions = map[string]any{"workflow_path": map[string]any{"include": append([]string{}, w.Include...), "exclude": append([]string{}, w.Exclude...)}}
+	} else if existing != nil {
+		out.Conditions = existing.Conditions
 	}
 	for _, rule := range desired.Rules {
 		r := map[string]any{"type": rule.Type}
