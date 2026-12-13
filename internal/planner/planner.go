@@ -168,6 +168,8 @@ type Options struct {
 // Engine owns no mutable configuration and may be reused for repeated plans.
 type Engine struct {
 	service Service
+	// alertPollDelay is the first wait between Dependabot alert status checks.
+	alertPollDelay time.Duration
 }
 
 // ContentService is implemented by the concrete GitHub client for file commits
@@ -226,7 +228,7 @@ func New(service Service) (*Engine, error) {
 	if service == nil {
 		return nil, errors.New("GitHub service is required")
 	}
-	return &Engine{service: service}, nil
+	return &Engine{service: service, alertPollDelay: 250 * time.Millisecond}, nil
 }
 
 // Build calculates a complete change report without modifying GitHub.
@@ -1466,13 +1468,19 @@ func (e *Engine) applyRemainingSecurity(ctx context.Context, repository githubap
 		return nil
 	}
 	alertsConfirmed := true
+	// unconfirmed holds why an accepted alert restore could not be confirmed.
+	// The alert write itself succeeded, so only the dependent update reports it.
+	var unconfirmed error
 	if desired.DependabotAlerts != nil {
 		alertsErr := e.service.SetVulnerabilityAlerts(ctx, repository, desired.DependabotAlerts.Enabled)
 		if errors.Is(alertsErr, githubapi.ErrVulnerabilityAlertsAccepted) {
+			alertsErr = nil
 			if desired.DependabotSecurityUpdates != nil && desired.DependabotSecurityUpdates.Enabled {
-				alertsErr = waitForDependabotAlerts(ctx, e.service, repository)
-			} else {
-				alertsErr = nil
+				unconfirmed = waitForDependabotAlerts(ctx, e.service, repository, e.alertPollDelay)
+				if errors.Is(unconfirmed, context.Canceled) || errors.Is(unconfirmed, context.DeadlineExceeded) {
+					return fmt.Errorf("set Dependabot alerts for %s: %w", repository, unconfirmed)
+				}
+				alertsConfirmed = unconfirmed == nil
 			}
 		}
 		if errors.Is(alertsErr, context.Canceled) || errors.Is(alertsErr, context.DeadlineExceeded) {
@@ -1497,6 +1505,9 @@ func (e *Engine) applyRemainingSecurity(ctx context.Context, repository githubap
 		}
 		if !alertsKnown || !alertsEnabled {
 			if !desired.DependabotSecurityUpdates.Optional {
+				if unconfirmed != nil {
+					return fmt.Errorf("set Dependabot security updates for %s: requires security.dependabotAlerts to be enabled: %w", repository, unconfirmed)
+				}
 				return fmt.Errorf("set Dependabot security updates for %s: requires security.dependabotAlerts to be enabled", repository)
 			}
 		} else if err := e.service.SetAutomatedSecurityFixes(ctx, repository, desired.DependabotSecurityUpdates.Enabled); err != nil {
@@ -1535,8 +1546,11 @@ func (e *Engine) applyRemainingSecurity(ctx context.Context, repository githubap
 	return nil
 }
 
-func waitForDependabotAlerts(ctx context.Context, service Service, repository githubapi.Repository) error {
+// waitForDependabotAlerts polls with a doubling delay capped at 16 times the
+// first one: with the default delay the last check is after about 16 seconds.
+func waitForDependabotAlerts(ctx context.Context, service Service, repository githubapi.Repository, delay time.Duration) error {
 	const attempts = 8
+	maxDelay := 16 * delay
 	for attempt := 0; attempt < attempts; attempt++ {
 		enabled, err := service.GetVulnerabilityAlertsEnabled(ctx, repository)
 		if err != nil {
@@ -1548,13 +1562,14 @@ func waitForDependabotAlerts(ctx context.Context, service Service, repository gi
 		if attempt+1 == attempts {
 			break
 		}
-		timer := time.NewTimer(250 * time.Millisecond)
+		timer := time.NewTimer(delay)
 		select {
 		case <-ctx.Done():
 			timer.Stop()
 			return ctx.Err()
 		case <-timer.C:
 		}
+		delay = min(2*delay, maxDelay)
 	}
 	return errors.New("timed out waiting for Dependabot alerts to be enabled")
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/kkamegawa/gh-repospec/internal/config"
 	"github.com/kkamegawa/gh-repospec/internal/githubapi"
@@ -88,11 +89,28 @@ func TestApplySynchronousDependabotAlertEnablementDoesNotPoll(t *testing.T) {
 	}
 }
 
+func TestApplyAcceptedDependabotRestoreTimeoutWithOptionalUpdatesDoesNotFail(t *testing.T) {
+	service := newAsyncAlertsService()
+	engine, _ := New(service)
+	engine.alertPollDelay = time.Millisecond
+	err := engine.applyRemainingSecurity(context.Background(), githubapi.Repository{Owner: "octo", Name: "demo"}, &config.SecurityConfig{
+		DependabotAlerts:          &config.FeatureSetting{Enabled: true},
+		DependabotSecurityUpdates: &config.FeatureSetting{Enabled: true, Optional: true},
+	})
+	if err != nil {
+		t.Fatalf("accepted alert restore failed apply: %v", err)
+	}
+	if slices.Contains(service.mutations, "dependabot-security-updates") {
+		t.Fatalf("security updates ran unconfirmed: %v", service.mutations)
+	}
+}
+
 func TestApplyAcceptedDependabotRestoreTimeoutRespectsOptionalAndBlocksDependentWrite(t *testing.T) {
 	for _, optional := range []bool{false, true} {
 		t.Run(map[bool]string{false: "required", true: "optional"}[optional], func(t *testing.T) {
 			service := newAsyncAlertsService()
 			engine, _ := New(service)
+			engine.alertPollDelay = time.Millisecond
 			err := engine.applyRemainingSecurity(context.Background(), githubapi.Repository{Owner: "octo", Name: "demo"}, &config.SecurityConfig{
 				DependabotAlerts:          &config.FeatureSetting{Enabled: true, Optional: optional},
 				DependabotSecurityUpdates: &config.FeatureSetting{Enabled: true, Optional: optional},
