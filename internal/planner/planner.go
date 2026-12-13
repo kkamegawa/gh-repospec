@@ -1469,7 +1469,9 @@ func (e *Engine) applyRemainingSecurity(ctx context.Context, repository githubap
 	}
 	alertsConfirmed := true
 	// unconfirmed holds why an accepted alert restore could not be confirmed.
-	// The alert write itself succeeded, so only the dependent update reports it.
+	// A polling timeout is left to the dependent update to report, because the
+	// alert write itself succeeded. A status read error also counts against
+	// dependabotAlerts.
 	var unconfirmed error
 	if desired.DependabotAlerts != nil {
 		alertsErr := e.service.SetVulnerabilityAlerts(ctx, repository, desired.DependabotAlerts.Enabled)
@@ -1477,9 +1479,10 @@ func (e *Engine) applyRemainingSecurity(ctx context.Context, repository githubap
 			alertsErr = nil
 			if desired.DependabotSecurityUpdates != nil && desired.DependabotSecurityUpdates.Enabled {
 				alertsErr = waitForDependabotAlerts(ctx, e.service, repository, e.alertPollDelay)
+				unconfirmed = alertsErr
+				alertsConfirmed = unconfirmed == nil
 				if errors.Is(alertsErr, errAlertsUnconfirmed) {
-					unconfirmed, alertsErr = alertsErr, nil
-					alertsConfirmed = false
+					alertsErr = nil
 				}
 			}
 		}

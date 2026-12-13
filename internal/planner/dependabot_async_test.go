@@ -122,6 +122,19 @@ func TestApplyAcceptedDependabotRestoreReadErrorIsNotSwallowed(t *testing.T) {
 	}
 }
 
+func TestApplyAcceptedDependabotRestoreReadErrorIsReportedByRequiredUpdates(t *testing.T) {
+	service := newAsyncAlertsService()
+	service.readErr = errors.New("status unavailable")
+	engine, _ := New(service)
+	err := engine.applyRemainingSecurity(context.Background(), githubapi.Repository{Owner: "octo", Name: "demo"}, &config.SecurityConfig{
+		DependabotAlerts:          &config.FeatureSetting{Enabled: true, Optional: true},
+		DependabotSecurityUpdates: &config.FeatureSetting{Enabled: true},
+	})
+	if !errors.Is(err, service.readErr) {
+		t.Fatalf("error = %v, want the status read error", err)
+	}
+}
+
 func TestApplyAcceptedDependabotRestoreTimeoutRespectsOptionalAndBlocksDependentWrite(t *testing.T) {
 	for _, optional := range []bool{false, true} {
 		t.Run(map[bool]string{false: "required", true: "optional"}[optional], func(t *testing.T) {
