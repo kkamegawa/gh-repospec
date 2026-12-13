@@ -112,12 +112,12 @@ func reconcileTags(ctx context.Context, svc Service, repo githubapi.Repository, 
 		}
 	}
 	if plan != nil {
-		for i, w := range writes {
+		for _, w := range writes {
 			state := w.state
 			if state == ChangeNoop && len(w.members) > 0 {
 				state = ChangeUpdate
 			}
-			plan.Changes = append(plan.Changes, Change{Stage: StageAutomation, Resource: "agents.automationTags." + tags[i].Name, State: state, Summary: "automation tag and declared memberships"})
+			plan.Changes = append(plan.Changes, Change{Stage: StageAutomation, Resource: "agents.automationTags." + w.tag.Name, State: state, Summary: "automation tag and declared memberships"})
 		}
 		return nil
 	}

@@ -158,18 +158,7 @@ func computePlan(current, desired *config.Config) Plan {
 			return a.Name == b.Name
 		}
 		// A partial membership read must not drop declared automation IDs.
-		live := slices.Clone(desired.Agents.AutomationTags)
-		for i := range live {
-			if !live[i].MembershipIncomplete {
-				continue
-			}
-			for _, declared := range current.Agents.AutomationTags {
-				if matchTag(declared, live[i]) {
-					live[i].AutomationIDs = declared.AutomationIDs
-					break
-				}
-			}
-		}
+		live := keepDeclaredMemberships(current.Agents.AutomationTags, desired.Agents.AutomationTags, matchTag)
 		plan.Tags = mergeSequence(current.Agents.AutomationTags, live, matchTag,
 			func(t config.AutomationTagConfig) string {
 				if t.ID != "" {
@@ -182,6 +171,31 @@ func computePlan(current, desired *config.Config) Plan {
 		}
 	}
 	return plan
+}
+
+// keepDeclaredMemberships returns live with the declared automation IDs
+// restored on tags whose membership read was incomplete. An automation the file
+// already assigns is not added to another such tag, because one automation
+// belongs to only one tag.
+func keepDeclaredMemberships(declared, live []config.AutomationTagConfig, match func(a, b config.AutomationTagConfig) bool) []config.AutomationTagConfig {
+	claimed := map[string]bool{}
+	for _, tag := range declared {
+		for _, id := range tag.AutomationIDs {
+			claimed[id] = true
+		}
+	}
+	result := slices.Clone(live)
+	for i := range result {
+		if !result[i].MembershipIncomplete {
+			continue
+		}
+		if at := slices.IndexFunc(declared, func(tag config.AutomationTagConfig) bool { return match(tag, result[i]) }); at >= 0 {
+			result[i].AutomationIDs = declared[at].AutomationIDs
+			continue
+		}
+		result[i].AutomationIDs = slices.DeleteFunc(slices.Clone(result[i].AutomationIDs), func(id string) bool { return claimed[id] })
+	}
+	return result
 }
 
 func copilotCodeReviewScalarChanges(current, desired *config.CopilotCodeReviewConfig) []ScalarChange {
