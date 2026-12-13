@@ -74,13 +74,6 @@ func reconcileTags(ctx context.Context, svc Service, repo githubapi.Repository, 
 	if !ok {
 		return fmt.Errorf("automation tag API unavailable")
 	}
-	caps, err := api.GetAutomationConfiguration(ctx, repo)
-	if err != nil {
-		return fmt.Errorf("read automation configuration: %w", err)
-	}
-	if !caps.Enabled || !caps.CanManage {
-		return fmt.Errorf("repository automations disabled or not manageable")
-	}
 	list, err := api.ListAgentAutomationTags(ctx, repo)
 	if err != nil {
 		return fmt.Errorf("list automation tags: %w", err)
@@ -93,6 +86,7 @@ func reconcileTags(ctx context.Context, svc Service, repo githubapi.Repository, 
 		}
 	}
 	var writes []tagWrite
+	needsWrite := false
 	seen := map[string]bool{}
 	for _, want := range tags {
 		w, err := prepareTag(want, list.Tags, members.Automations)
@@ -103,15 +97,29 @@ func reconcileTags(ctx context.Context, svc Service, repo githubapi.Repository, 
 			return fmt.Errorf("automation tag %q declared twice", want.Name)
 		}
 		seen[w.tag.ID] = true
-		if plan != nil {
+		needsWrite = needsWrite || w.state != ChangeNoop || len(w.members) > 0
+		writes = append(writes, w)
+	}
+	// Converged tags need no write, so they must not require the management
+	// capability.
+	if needsWrite {
+		caps, err := api.GetAutomationConfiguration(ctx, repo)
+		if err != nil {
+			return fmt.Errorf("read automation configuration: %w", err)
+		}
+		if !caps.Enabled || !caps.CanManage {
+			return fmt.Errorf("repository automations disabled or not manageable")
+		}
+	}
+	if plan != nil {
+		for i, w := range writes {
 			state := w.state
 			if state == ChangeNoop && len(w.members) > 0 {
 				state = ChangeUpdate
 			}
-			plan.Changes = append(plan.Changes, Change{Stage: StageAutomation, Resource: "agents.automationTags." + want.Name, State: state, Summary: "automation tag and declared memberships"})
-		} else {
-			writes = append(writes, w)
+			plan.Changes = append(plan.Changes, Change{Stage: StageAutomation, Resource: "agents.automationTags." + tags[i].Name, State: state, Summary: "automation tag and declared memberships"})
 		}
+		return nil
 	}
 	for _, w := range writes {
 		tag := w.tag

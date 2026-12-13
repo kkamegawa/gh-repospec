@@ -407,9 +407,6 @@ func (e *Engine) Apply(ctx context.Context, cfg *config.Config, options Options)
 	if err := e.applyActions(ctx, repository, cfg.Actions, options); err != nil {
 		return plan, err
 	}
-	if err := reconcilePolicies(ctx, e.service, repository, cfg.Actions, nil); err != nil {
-		return plan, err
-	}
 	if err := e.applyAgentVariables(ctx, repository, cfg.Agents, options); err != nil {
 		return plan, err
 	}
@@ -417,6 +414,19 @@ func (e *Engine) Apply(ctx context.Context, cfg *config.Config, options Options)
 		return plan, err
 	}
 	if err := e.applyRulesets(ctx, repository, cfg.Rulesets, resolver); err != nil {
+		return plan, err
+	}
+	// Policies and automation tags depend on features a new repository may not
+	// offer, which planning cannot check before the repository exists. They run
+	// after the protections so that such a failure does not leave those unset.
+	var tags []config.AutomationTagConfig
+	if cfg.Agents != nil {
+		tags = cfg.Agents.AutomationTags
+	}
+	if err := errors.Join(
+		reconcilePolicies(ctx, e.service, repository, cfg.Actions, nil),
+		reconcileTags(ctx, e.service, repository, tags, nil),
+	); err != nil {
 		return plan, err
 	}
 	// Archiving runs last of all, after every other change, because it makes
@@ -1655,7 +1665,7 @@ func (e *Engine) applyAgentVariables(ctx context.Context, repository githubapi.R
 			return err
 		}
 	}
-	return reconcileTags(ctx, e.service, repository, desired.AutomationTags, nil)
+	return nil
 }
 
 // secretTarget selects which secret store applySecrets operates on. A named

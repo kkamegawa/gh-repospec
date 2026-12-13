@@ -48,7 +48,7 @@ func importAgents(ctx context.Context, reader Reader, repository githubapi.Repos
 			}
 			for _, tag := range tags.Tags {
 				description := tag.Description
-				entry := config.AutomationTagConfig{ID: tag.ID, Name: tag.Name, Description: &description}
+				entry := config.AutomationTagConfig{ID: tag.ID, Name: tag.Name, Description: &description, MembershipIncomplete: membershipIncomplete}
 				for _, automation := range automations.Automations {
 					for _, id := range automation.TagIDs {
 						if id == tag.ID {

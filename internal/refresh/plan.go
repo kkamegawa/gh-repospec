@@ -2,6 +2,7 @@ package refresh
 
 import (
 	"reflect"
+	"slices"
 	"sort"
 
 	"github.com/kkamegawa/gh-repospec/internal/config"
@@ -150,13 +151,26 @@ func computePlan(current, desired *config.Config) Plan {
 		}
 	}
 	if current.Agents != nil && desired.Agents != nil {
-		plan.Tags = mergeSequence(current.Agents.AutomationTags, desired.Agents.AutomationTags,
-			func(a, b config.AutomationTagConfig) bool {
-				if a.ID != "" {
-					return a.ID == b.ID
+		matchTag := func(a, b config.AutomationTagConfig) bool {
+			if a.ID != "" {
+				return a.ID == b.ID
+			}
+			return a.Name == b.Name
+		}
+		// A partial membership read must not drop declared automation IDs.
+		live := slices.Clone(desired.Agents.AutomationTags)
+		for i := range live {
+			if !live[i].MembershipIncomplete {
+				continue
+			}
+			for _, declared := range current.Agents.AutomationTags {
+				if matchTag(declared, live[i]) {
+					live[i].AutomationIDs = declared.AutomationIDs
+					break
 				}
-				return a.Name == b.Name
-			},
+			}
+		}
+		plan.Tags = mergeSequence(current.Agents.AutomationTags, live, matchTag,
 			func(t config.AutomationTagConfig) string {
 				if t.ID != "" {
 					return t.ID

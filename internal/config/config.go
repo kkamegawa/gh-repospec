@@ -445,6 +445,9 @@ type AutomationTagConfig struct {
 	Name          string   `json:"name" yaml:"name"`
 	Description   *string  `json:"description,omitempty" yaml:"description,omitempty"`
 	AutomationIDs []string `json:"automationIds,omitempty" yaml:"automationIds,omitempty"`
+	// MembershipIncomplete marks an imported tag whose AutomationIDs may be
+	// missing members. It is never read from or written to a document.
+	MembershipIncomplete bool `json:"-" yaml:"-"`
 }
 
 type CommandConfig struct {
