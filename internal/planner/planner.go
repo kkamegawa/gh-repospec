@@ -1476,11 +1476,11 @@ func (e *Engine) applyRemainingSecurity(ctx context.Context, repository githubap
 		if errors.Is(alertsErr, githubapi.ErrVulnerabilityAlertsAccepted) {
 			alertsErr = nil
 			if desired.DependabotSecurityUpdates != nil && desired.DependabotSecurityUpdates.Enabled {
-				unconfirmed = waitForDependabotAlerts(ctx, e.service, repository, e.alertPollDelay)
-				if errors.Is(unconfirmed, context.Canceled) || errors.Is(unconfirmed, context.DeadlineExceeded) {
-					return fmt.Errorf("set Dependabot alerts for %s: %w", repository, unconfirmed)
+				alertsErr = waitForDependabotAlerts(ctx, e.service, repository, e.alertPollDelay)
+				if errors.Is(alertsErr, errAlertsUnconfirmed) {
+					unconfirmed, alertsErr = alertsErr, nil
+					alertsConfirmed = false
 				}
-				alertsConfirmed = unconfirmed == nil
 			}
 		}
 		if errors.Is(alertsErr, context.Canceled) || errors.Is(alertsErr, context.DeadlineExceeded) {
@@ -1571,8 +1571,12 @@ func waitForDependabotAlerts(ctx context.Context, service Service, repository gi
 		}
 		delay = min(2*delay, maxDelay)
 	}
-	return errors.New("timed out waiting for Dependabot alerts to be enabled")
+	return errAlertsUnconfirmed
 }
+
+// errAlertsUnconfirmed reports that every status check succeeded but alerts
+// were still not enabled when polling ended.
+var errAlertsUnconfirmed = errors.New("timed out waiting for Dependabot alerts to be enabled")
 
 // applyCodeQLDefaultSetup writes a declared CodeQL default setup state unless
 // it already holds. writeFailed reports an optional write that failed in this

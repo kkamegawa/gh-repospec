@@ -16,6 +16,7 @@ type asyncAlertsService struct {
 	states   []bool
 	reads    int
 	accepted bool
+	readErr  error
 }
 
 func (s *asyncAlertsService) SetVulnerabilityAlerts(context.Context, githubapi.Repository, bool) error {
@@ -29,6 +30,9 @@ func (s *asyncAlertsService) SetVulnerabilityAlerts(context.Context, githubapi.R
 func (s *asyncAlertsService) GetVulnerabilityAlertsEnabled(context.Context, githubapi.Repository) (bool, error) {
 	s.reads++
 	s.mutations = append(s.mutations, "dependabot-alert-status")
+	if s.readErr != nil {
+		return false, s.readErr
+	}
 	if s.reads > len(s.states) {
 		return false, nil
 	}
@@ -102,6 +106,19 @@ func TestApplyAcceptedDependabotRestoreTimeoutWithOptionalUpdatesDoesNotFail(t *
 	}
 	if slices.Contains(service.mutations, "dependabot-security-updates") {
 		t.Fatalf("security updates ran unconfirmed: %v", service.mutations)
+	}
+}
+
+func TestApplyAcceptedDependabotRestoreReadErrorIsNotSwallowed(t *testing.T) {
+	service := newAsyncAlertsService()
+	service.readErr = errors.New("status unavailable")
+	engine, _ := New(service)
+	err := engine.applyRemainingSecurity(context.Background(), githubapi.Repository{Owner: "octo", Name: "demo"}, &config.SecurityConfig{
+		DependabotAlerts:          &config.FeatureSetting{Enabled: true},
+		DependabotSecurityUpdates: &config.FeatureSetting{Enabled: true, Optional: true},
+	})
+	if !errors.Is(err, service.readErr) {
+		t.Fatalf("error = %v, want the status read error", err)
 	}
 }
 
