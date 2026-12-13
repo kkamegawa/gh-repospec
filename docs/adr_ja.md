@@ -235,4 +235,4 @@ GitHubが`true`を報告する場合、`plan`はupdateを報告しません。�
 
 | 日付 | 従来の動作 | 決定と根拠 | 承認 |
 | --- | --- | --- | --- |
-| 2026-12-13 | 作成時は既定の形式を使い、アラート更新の成功応答を一律に扱い、追加の 3 項目は管理対象外でした。 | 変更不可の形式、非同期復元、項目の利用可否を考慮します。GitHub REST API 2026-03-10 の Repositories（`<REPOS_DOCS>`）、Copilot code review（`<REVIEW_DOCS>`）、Actions policies（`<POLICIES_DOCS>`）、Agent automations（`<AUTOMATIONS_DOCS>`）を 2026-12-13 に確認しました。 | この会話での設計案に対するユーザー承認 |
+| 2026-12-13 | 作成時は既定の形式を使い、アラート更新の成功応答を一律に扱い、追加の 3 項目は管理対象外でした。 | 変更不可の形式、非同期復元、項目の利用可否を考慮します。GitHub REST API 2026-03-10 の [Repositories](https://docs.github.com/en/rest/repos/repos)、[Copilot code review](https://docs.github.com/en/rest/copilot/copilot-code-review)、[Actions policies](https://docs.github.com/en/rest/actions/policies)、[Agent automations](https://docs.github.com/en/rest/agent-automations/agent-automations) を 2026-12-13 に確認しました。 | この会話での設計案に対するユーザー承認 |
