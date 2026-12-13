@@ -46,6 +46,11 @@ duration構文を使用します。
 `squashMergeCommitTitle`、`squashMergeCommitMessage`)、`releaseImmutability`です。
 アーカイブは可逆で、`archived: false`で解除します。
 
+リポジトリ用スキーマの両バージョンで `repository.hashAlgorithm` に `sha1` または
+`sha256` を指定できます。作成時は宣言があれば `hash_algorithm` を送信します。
+作成後は変更できないため、既存リポジトリでは専用 API で値を照合し、宣言と異なる場合や
+取得できない場合は書き込みをブロックします。import は取得できない値を診断付きで省略します。
+
 `homepage`は任意で、キーが無い状態と空の値を区別します。省略すれば現在の値をそのままにし、
 空文字列を明示すれば値を消去します。`description`にも同じ理由で同じ区別が必要です。import出力が
 読み取り元のリポジトリに対して収束しなければならず、「管理しない」を表現できないフィールドは
@@ -87,6 +92,21 @@ HTTP 422を返します。fork承認とは逆の条件です。そのため`impo
 として報告します。この実行でpublicから`private`へ変更するリポジトリでは、visibility変更の
 後に適用するupdateとして計画します。
 
+`actions.policies` はリポジトリの Actions ポリシーを一意な名前で識別します。
+`enforcement`（`active` または `disabled`）、任意の `workflowPath`（include と exclude の一覧）、
+GitHub のリクエスト形式のルールを指定します。対象は `require_lockfile`、
+`restrict_actions_actors`、`restrict_action_events` です。パスを省略すると既存の対象を維持します。
+ルールを種類別に統合し、未宣言のルールを残します。継承したポリシーは対象外です。
+対象が曖昧な更新や設定が失われる更新をブロックし、import で表現できないポリシーは報告します。
+
+`agents.automationTags` はタグ名と、任意の説明、固定 ID（`id`）、既存の自動化の
+`automationIds` を指定します。ID があれば ID で、なければ参照可能な一意の名前で照合します。
+ID 指定がなく同名のタグがない場合は、再試行時に同じ冪等キーを使って作成します。
+書き込み前に権限と機能の有効状態を確認し、更新前にタグと所属のバージョンを再取得します。
+指定 ID が見つからない場合、同名候補が複数ある場合、所属が競合するか確認できない場合は
+処理をブロックします。所属の解除やタグの削除は行いません。import は固定 ID を保持し、
+所属情報が不完全な場合は報告します。自動化のプロンプトは出力しません。
+
 `settings.copilotCodeReview` は、リポジトリのレビュー深度、カスタム指示と MCP
 サーバーの利用、コメントの重大度フィルターを制御します。各項目は独立して管理します。
 `plan` は設定済みのレビュー深度を比較し、明示された値が対象リポジトリで利用できるかを
@@ -98,6 +118,11 @@ HTTP 422を返します。fork承認とは逆の条件です。そのため`impo
 レート制限以外の HTTP 403 または HTTP 404 では診断を出し、Copilot のセクションを
 省略します。それ以外の読み取りエラーでは失敗します。`import --into` は宣言済みで、
 GitHub から値を取得できた項目だけを更新します。
+
+任意の真偽値 `settings.copilotCodeReview.crossRepoContextEnabled` で公開リポジトリの
+検索を制御します。応答にこの項目がない場合、宣言があれば変更をブロックし、import では
+診断付きで省略します。明示した false は検索を無効にします。レビュー深度は GitHub が返す
+候補を使い、`adaptive` が利用できる場合は選択できます。
 
 `actions.oidcSubjectCustomization`は、リポジトリのActions OIDC subject claimテンプレートを
 設定します。`useImmutableSubject`は、ownerとリポジトリのIDを含む不変のclaim形式を選択します。
@@ -115,6 +140,11 @@ importした設定を、毎回updateを報告することなく新しいリポ�
 `dependabotAlerts`を省略した場合はGitHub上の現在の状態を使い、
 `dependabotAlerts.enabled: false`を明示したままsecurity updateを有効にした場合は
 blockedとして報告します。
+
+Dependabot アラートの有効化で HTTP 202 が返った場合、apply はキャンセル可能な回数制限付きの
+再試行で有効状態を確認してからセキュリティ更新を有効にします。確認できない場合は後続の
+書き込みを見送り、既存の optional 設定に従って前提条件の未達を報告します。HTTP 204 では
+待機しません。
 
 `security.aiPullRequestScan`は、CodeQLが対応していない言語やフレームワークを対象とする
 GitHubのAIによるセキュリティ検出、AI Scan for pull requestsを制御します。このAPIは
@@ -182,15 +212,17 @@ public repositoryでしか提供しないため、private repositoryでは無効
 
 適用順は、リポジトリ作成またはvisibility、secret scanningとpush protection、ファイル、
 default branch、labelとmilestoneを含むrepositoryとActions設定、secretとvariable、
-残りのsecurity設定、rulesetです。bypass actorの識別子はrulesetの段階より前に解決するため、
-解決できない名前は`apply`の途中で失敗せず`plan`が報告します。初期コミットを妨げないよう
-rulesetは最後に適用します。全体はトランザクションでは
-ありません。部分失敗はレポートし、後続のapplyで要求状態へ収束させます。
+残りのsecurity設定、ruleset、Actionsポリシーと自動化タグです。bypass actorの識別子は
+rulesetの段階より前に解決するため、解決できない名前は`apply`の途中で失敗せず`plan`が
+報告します。rulesetは初期コミットを妨げないようファイルの段階より後に適用します。
+Actionsポリシーと自動化タグは、未作成のリポジトリでは`plan`が利用可否を確認できないため、
+保護設定の後に適用します。全体はトランザクションではありません。部分失敗はレポートし、
+後続のapplyで要求状態へ収束させます。
 
 `repository.archived`はこの適用順の外側にあります。GitHubはアーカイブ済み
 リポジトリへの書き込みを拒否するためです。`archived: false`（解除）は他の
 すべての変更より前に最初に適用し、残りの`apply`が書き込み可能なリポジトリに
-対して実行できるようにします。`archived: true`（アーカイブ）はrulesetより
+対して実行できるようにします。`archived: true`（アーカイブ）は他のすべての段階より
 後、全体の最後に適用し、アーカイブが同じ実行内の他の変更を妨げないようにします。
 
 ## import

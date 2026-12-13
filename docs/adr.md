@@ -247,3 +247,20 @@ from `plan --ci`, which matches a difference no `apply` can change.
 no longer turns the format off; the user does that in the repository settings, prompted
 by the manual entry. If GitHub later allows turning it off through the API, this record
 has to be revisited.
+
+## 12. Repository settings follow GitHub's mutability and visibility constraints
+
+**Decision.** Compare immutable Git object formats before writing. Wait for
+confirmed alert enablement before enabling dependent updates. Manage public
+repository search, Actions policies and automation tags only from readable
+state. Preserve undeclared rules and memberships. See the
+[configuration contract](design.md#configuration-contract).
+
+**Reason and consequences.** Treating HTTP 202 as completion can race the
+next write. Replacing whole policies can discard unrelated rules, and tag
+names can collide. A blocked plan can require an explicit tag ID or more
+permissions. SHA-256 creation and automation tags use preview APIs.
+
+| Date | Previous behavior | Decision and evidence | Approval |
+| --- | --- | --- | --- |
+| 2026-12-13 | Creation used the default format, all successful alert writes were treated alike and the three additional settings were unmanaged. | Respect immutable formats, asynchronous restoration and field availability. GitHub REST API 2026-03-10, checked 2026-12-13, [Repositories](https://docs.github.com/en/rest/repos/repos), [Copilot code review](https://docs.github.com/en/rest/copilot/copilot-code-review), [Actions policies](https://docs.github.com/en/rest/actions/policies) and [Agent automations](https://docs.github.com/en/rest/agent-automations/agent-automations). | User approval of the design preview in this conversation |
