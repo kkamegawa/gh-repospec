@@ -62,11 +62,13 @@ Unknown fields, duplicate YAML keys, invalid enum values, multiple documents, an
 | `actions` | GitHub Actions permissions, variables, secrets, and environments. `allowedActions: selected` requires `selectedActions`, or every Action is blocked. |
 | `rulesets` | Repository rulesets, identified by name. Classic branch protection is declared separately in `settings.branchProtections`. |
 | `security` | Dependency graph, Dependabot, secret scanning, push protection, CodeQL default setup, AI Scan for pull requests (`aiPullRequestScan`), and private vulnerability reporting. `aiPullRequestScan` is a GitHub public preview that requires GitHub Advanced Security, Copilot, and CodeQL default setup; mark it `optional: true`. |
-| `agents` | Agent variables/secrets and repository-relative locations of MCP, instruction, agent, and skill files supplied by the seed. |
+| `agents` | Agent variables/secrets, repository-relative locations of MCP, instruction, agent, and skill files supplied by the seed, and experimental Agent Automations tag management (`agents.automationTags`; implemented but not live-tested). |
 | `labels` | Issue and pull request labels. Additive: labels absent from configuration are never deleted. |
 | `milestones` | Milestones. Additive: retire one with `state: closed` rather than removing it. |
 | `settings` | Pages, webhooks, autolinks, deploy keys, collaborators, teams, custom property values, classic branch protection, interaction limits, the pull request creation cap, and Copilot Code Review. Branch protection `settings` use the field names of GitHub's update API, and `import` writes them in that form. |
 | `commands` | Explicitly approved, argv-based local initialization commands such as `apm init`. |
+
+GitHub Agent Automations are unavailable on public repositories. Live validation of `agents.automationTags` is deferred and tracked in #72. Internal visibility is limited to organization-owned repositories.
 
 Secrets contain a `sourceEnv` name, never a secret value. Their default update policy is `createOnly`; use `always` only when intentional rotation is required.
 
