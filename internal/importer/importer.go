@@ -126,7 +126,7 @@ func Import(ctx context.Context, reader Reader, repository githubapi.Repository)
 	if err != nil {
 		return Result{}, err
 	}
-	repositorySettings, settingsDiagnostics, err := importRepositorySettings(ctx, reader, repository, info.Owner.Type)
+	repositorySettings, settingsDiagnostics, err := importRepositorySettings(ctx, reader, repository, info)
 	if err != nil {
 		return Result{}, err
 	}

@@ -2,6 +2,7 @@ package importer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -24,6 +25,7 @@ type fakeReader struct {
 	immutableReleases         githubapi.ImmutableReleases
 	pages                     githubapi.PagesSite
 	getPagesErr               error
+	interactionReads          int
 	interactionLimit          githubapi.RepositoryInteractionLimit
 	interactionLimitErr       error
 	copilotCodeReview         githubapi.CopilotCodeReviewSettings
@@ -85,15 +87,18 @@ func (f *fakeReader) GetPages(context.Context, githubapi.Repository) (githubapi.
 	return f.pages, f.getPagesErr
 }
 func (f *fakeReader) GetRepositoryInteractionLimit(context.Context, githubapi.Repository) (githubapi.RepositoryInteractionLimit, error) {
+	f.interactionReads++
 	return f.interactionLimit, f.interactionLimitErr
 }
 func (f *fakeReader) GetCopilotCodeReviewSettings(context.Context, githubapi.Repository) (githubapi.CopilotCodeReviewSettings, error) {
 	return f.copilotCodeReview, f.copilotCodeReviewErr
 }
 func (f *fakeReader) GetPullRequestCreationCap(context.Context, githubapi.Repository) (githubapi.PullRequestCreationCap, error) {
+	f.interactionReads++
 	return f.creationCap, f.creationCapErr
 }
 func (f *fakeReader) ListPullRequestCreationCapBypassUsers(context.Context, githubapi.Repository) ([]githubapi.InteractionBypassUser, error) {
+	f.interactionReads++
 	return f.creationCapBypasses, f.creationCapBypassErr
 }
 func (f *fakeReader) ListWebhooks(context.Context, githubapi.Repository) ([]githubapi.RepositoryWebhook, error) {
@@ -275,6 +280,80 @@ func TestImportMapsCustomEnvironmentProtectionRules(t *testing.T) {
 	rules := result.Config.Actions.Environments[0].CustomProtectionRules
 	if rules == nil || strings.Join(*rules, ",") != "release-approval,security-check" {
 		t.Fatalf("custom protection rules = %v, want sorted enabled app slugs", rules)
+	}
+}
+
+func TestImportSkipsNonPublicInteractionSettings(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		info githubapi.RepositoryInfo
+	}{
+		{"private", githubapi.RepositoryInfo{Visibility: "private", Private: true}},
+		{"internal", githubapi.RepositoryInfo{Visibility: "internal"}},
+		{"private flag only", githubapi.RepositoryInfo{Private: true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			reader := newFakeReader()
+			reader.repository = tc.info
+			reader.creationCap.Enabled = true
+			result, err := Import(t.Context(), reader, testRepo())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if reader.interactionReads != 0 {
+				t.Fatalf("interaction API calls = %d, want zero", reader.interactionReads)
+			}
+			settings := result.Config.Settings
+			if settings == nil || settings.Pages == nil || settings.InteractionLimit != nil || settings.PullRequestCreationCap != nil {
+				t.Fatalf("want Pages and no interaction settings, got %#v", settings)
+			}
+			for format, marshal := range map[string]func(any) ([]byte, error){"yaml": yaml.Marshal, "json": json.Marshal} {
+				data, err := marshal(result.Config)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if strings.Contains(string(data), "interactionLimit") || strings.Contains(string(data), "pullRequestCreationCap") {
+					t.Errorf("%s contains unsupported interaction settings", format)
+				}
+			}
+		})
+	}
+}
+
+func TestImportPublicInteractionSettingsDisabled(t *testing.T) {
+	t.Parallel()
+	result, err := Import(t.Context(), newFakeReader(), testRepo())
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings := result.Config.Settings
+	if settings.InteractionLimit == nil || settings.InteractionLimit.Enabled || settings.PullRequestCreationCap == nil || settings.PullRequestCreationCap.Enabled {
+		t.Fatalf("want both interaction settings explicitly disabled, got %#v", settings)
+	}
+}
+
+func TestImportPublicInteractionErrors(t *testing.T) {
+	t.Parallel()
+	for _, field := range []string{"limit", "cap", "bypass"} {
+		t.Run(field, func(t *testing.T) {
+			t.Parallel()
+			reader := newFakeReader()
+			failure := &githubapi.APIError{StatusCode: 405, Method: "GET"}
+			switch field {
+			case "limit":
+				reader.interactionLimitErr = failure
+			case "cap":
+				reader.creationCapErr = failure
+			case "bypass":
+				reader.creationCap.Enabled = true
+				reader.creationCapBypassErr = failure
+			}
+			if _, err := Import(t.Context(), reader, testRepo()); !errors.Is(err, failure) {
+				t.Fatalf("Import() error = %v, want wrapped HTTP 405", err)
+			}
+		})
 	}
 }
 

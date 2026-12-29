@@ -11,7 +11,7 @@ import (
 	"github.com/kkamegawa/gh-repospec/internal/githubapi"
 )
 
-func importRepositorySettings(ctx context.Context, reader Reader, repository githubapi.Repository, ownerType string) (*config.RepositorySettings, []Diagnostic, error) {
+func importRepositorySettings(ctx context.Context, reader Reader, repository githubapi.Repository, info githubapi.RepositoryInfo) (*config.RepositorySettings, []Diagnostic, error) {
 	settings := &config.RepositorySettings{}
 	var diagnostics []Diagnostic
 
@@ -31,48 +31,51 @@ func importRepositorySettings(ctx context.Context, reader Reader, repository git
 		diagnostics = append(diagnostics, copilotDiagnostics...)
 	}
 
-	interactionLimit, err := reader.GetRepositoryInteractionLimit(ctx, repository)
-	if err != nil {
-		return nil, nil, fmt.Errorf("get repository interaction limit for %s: %w", repository, err)
-	}
-	switch {
-	case interactionLimit.Limit == "":
-		settings.InteractionLimit = &config.InteractionLimitConfig{Enabled: false}
-	case interactionLimit.Origin != "repository":
-		diagnostics = append(diagnostics, Diagnostic{Resource: "settings.interactionLimit", Message: "interaction limit is inherited from the user or organization and cannot be imported as a repository setting"})
-	default:
-		expiry, err := interactionExpiryPreset(interactionLimit.ExpiresAt, time.Now().UTC())
+	// GitHub only supports interaction restrictions on public repositories.
+	if repositoryVisibility(info) == "public" {
+		interactionLimit, err := reader.GetRepositoryInteractionLimit(ctx, repository)
 		if err != nil {
-			return nil, nil, fmt.Errorf("map repository interaction limit expiry for %s: %w", repository, err)
+			return nil, nil, fmt.Errorf("get repository interaction limit for %s: %w", repository, err)
 		}
-		settings.InteractionLimit = &config.InteractionLimitConfig{Enabled: true, Limit: interactionLimit.Limit, Expiry: expiry}
-		diagnostics = append(diagnostics, Diagnostic{Resource: "settings.interactionLimit.expiresAt", Message: "GitHub exposes an absolute expiry timestamp but accepts only a relative preset; imported expiry may extend the source restriction"})
-	}
-
-	creationCap, err := reader.GetPullRequestCreationCap(ctx, repository)
-	if err != nil {
-		return nil, nil, fmt.Errorf("get pull request creation cap for %s: %w", repository, err)
-	}
-	settings.PullRequestCreationCap = &config.PullRequestCreationCapConfig{
-		Enabled: creationCap.Enabled, MaxOpenPullRequests: creationCap.MaxOpenPullRequests,
-		IncludeDrafts: creationCap.IncludeDrafts,
-	}
-	logins := make([]string, 0)
-	if creationCap.Enabled {
-		bypassUsers, err := reader.ListPullRequestCreationCapBypassUsers(ctx, repository)
-		if err != nil {
-			return nil, nil, fmt.Errorf("list pull request creation cap bypass users for %s: %w", repository, err)
-		}
-		logins = make([]string, 0, len(bypassUsers))
-		for _, user := range bypassUsers {
-			if user.Login == "" {
-				return nil, nil, fmt.Errorf("pull request creation cap bypass list for %s returned a user without login", repository)
+		switch {
+		case interactionLimit.Limit == "":
+			settings.InteractionLimit = &config.InteractionLimitConfig{Enabled: false}
+		case interactionLimit.Origin != "repository":
+			diagnostics = append(diagnostics, Diagnostic{Resource: "settings.interactionLimit", Message: "interaction limit is inherited from the user or organization and cannot be imported as a repository setting"})
+		default:
+			expiry, err := interactionExpiryPreset(interactionLimit.ExpiresAt, time.Now().UTC())
+			if err != nil {
+				return nil, nil, fmt.Errorf("map repository interaction limit expiry for %s: %w", repository, err)
 			}
-			logins = append(logins, user.Login)
+			settings.InteractionLimit = &config.InteractionLimitConfig{Enabled: true, Limit: interactionLimit.Limit, Expiry: expiry}
+			diagnostics = append(diagnostics, Diagnostic{Resource: "settings.interactionLimit.expiresAt", Message: "GitHub exposes an absolute expiry timestamp but accepts only a relative preset; imported expiry may extend the source restriction"})
 		}
+
+		creationCap, err := reader.GetPullRequestCreationCap(ctx, repository)
+		if err != nil {
+			return nil, nil, fmt.Errorf("get pull request creation cap for %s: %w", repository, err)
+		}
+		settings.PullRequestCreationCap = &config.PullRequestCreationCapConfig{
+			Enabled: creationCap.Enabled, MaxOpenPullRequests: creationCap.MaxOpenPullRequests,
+			IncludeDrafts: creationCap.IncludeDrafts,
+		}
+		logins := make([]string, 0)
+		if creationCap.Enabled {
+			bypassUsers, err := reader.ListPullRequestCreationCapBypassUsers(ctx, repository)
+			if err != nil {
+				return nil, nil, fmt.Errorf("list pull request creation cap bypass users for %s: %w", repository, err)
+			}
+			logins = make([]string, 0, len(bypassUsers))
+			for _, user := range bypassUsers {
+				if user.Login == "" {
+					return nil, nil, fmt.Errorf("pull request creation cap bypass list for %s returned a user without login", repository)
+				}
+				logins = append(logins, user.Login)
+			}
+		}
+		sort.Strings(logins)
+		settings.PullRequestCreationCap.BypassUsers = &logins
 	}
-	sort.Strings(logins)
-	settings.PullRequestCreationCap.BypassUsers = &logins
 
 	pages, err := reader.GetPages(ctx, repository)
 	switch {
@@ -142,7 +145,7 @@ func importRepositorySettings(ctx context.Context, reader Reader, repository git
 	}
 	sort.Slice(settings.Collaborators, func(i, j int) bool { return settings.Collaborators[i].Login < settings.Collaborators[j].Login })
 
-	if ownerType == "Organization" {
+	if info.Owner.Type == "Organization" {
 		teams, err := reader.ListRepositoryTeams(ctx, repository)
 		if err != nil {
 			return nil, nil, fmt.Errorf("list team access for %s: %w", repository, err)
