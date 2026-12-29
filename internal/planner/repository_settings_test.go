@@ -29,6 +29,8 @@ type repositorySettingsMemory struct {
 	customRules               map[string][]githubapi.DeploymentProtectionRule
 	branchPolicies            map[string][]githubapi.EnvironmentBranchPolicy
 	availableIntegrations     map[string][]githubapi.AvailableDeploymentProtectionIntegration
+	interactionReads          int
+	interactionWrites         int
 	interactionLimit          githubapi.RepositoryInteractionLimit
 	creationCap               githubapi.PullRequestCreationCap
 	creationCapBypasses       []githubapi.InteractionBypassUser
@@ -88,25 +90,30 @@ func (s *repositorySettingsMemory) UpdateCopilotCodeReviewSettings(_ context.Con
 }
 
 func (s *repositorySettingsMemory) GetRepositoryInteractionLimit(context.Context, githubapi.Repository) (githubapi.RepositoryInteractionLimit, error) {
+	s.interactionReads++
 	return s.interactionLimit, nil
 }
 
 func (s *repositorySettingsMemory) SetRepositoryInteractionLimit(_ context.Context, _ githubapi.Repository, request githubapi.RepositoryInteractionLimitRequest) (githubapi.RepositoryInteractionLimit, error) {
+	s.interactionWrites++
 	durations := map[string]time.Duration{"one_day": 24 * time.Hour, "three_days": 72 * time.Hour, "one_week": 7 * 24 * time.Hour, "one_month": 30 * 24 * time.Hour, "six_months": 180 * 24 * time.Hour}
 	s.interactionLimit = githubapi.RepositoryInteractionLimit{Limit: request.Limit, Origin: "repository", ExpiresAt: time.Now().UTC().Add(durations[request.Expiry]).Format(time.RFC3339)}
 	return s.interactionLimit, nil
 }
 
 func (s *repositorySettingsMemory) DeleteRepositoryInteractionLimit(context.Context, githubapi.Repository) error {
+	s.interactionWrites++
 	s.interactionLimit = githubapi.RepositoryInteractionLimit{}
 	return nil
 }
 
 func (s *repositorySettingsMemory) GetPullRequestCreationCap(context.Context, githubapi.Repository) (githubapi.PullRequestCreationCap, error) {
+	s.interactionReads++
 	return s.creationCap, nil
 }
 
 func (s *repositorySettingsMemory) UpdatePullRequestCreationCap(_ context.Context, _ githubapi.Repository, request githubapi.PullRequestCreationCapRequest) (githubapi.PullRequestCreationCap, error) {
+	s.interactionWrites++
 	s.creationCap.Enabled = request.Enabled
 	if request.MaxOpenPullRequests != nil {
 		s.creationCap.MaxOpenPullRequests = *request.MaxOpenPullRequests
@@ -118,10 +125,12 @@ func (s *repositorySettingsMemory) UpdatePullRequestCreationCap(_ context.Contex
 }
 
 func (s *repositorySettingsMemory) ListPullRequestCreationCapBypassUsers(context.Context, githubapi.Repository) ([]githubapi.InteractionBypassUser, error) {
+	s.interactionReads++
 	return s.creationCapBypasses, nil
 }
 
 func (s *repositorySettingsMemory) AddPullRequestCreationCapBypassUsers(_ context.Context, _ githubapi.Repository, users []string) error {
+	s.interactionWrites++
 	for _, login := range users {
 		s.creationCapBypasses = append(s.creationCapBypasses, githubapi.InteractionBypassUser{Login: login})
 	}
@@ -129,6 +138,7 @@ func (s *repositorySettingsMemory) AddPullRequestCreationCapBypassUsers(_ contex
 }
 
 func (s *repositorySettingsMemory) RemovePullRequestCreationCapBypassUsers(_ context.Context, _ githubapi.Repository, users []string) error {
+	s.interactionWrites++
 	remove := make(map[string]bool, len(users))
 	for _, login := range users {
 		remove[login] = true
